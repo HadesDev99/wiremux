@@ -41,7 +41,7 @@ jobs:
             musl: false
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install musl toolchain
         if: matrix.musl
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools gcc
@@ -77,7 +77,7 @@ jobs:
             bundle: nsis
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build WireMux Desktop installer
         working-directory: desktop/src-tauri
