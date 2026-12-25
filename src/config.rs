@@ -327,7 +327,7 @@ pub fn parse_wg_conf(raw_text: &str, fallback_name: &str) -> Result<ParsedConf, 
     let psk_raw = peer.get("presharedkey").map(|s| s.trim()).unwrap_or("");
 
     let priv_bytes = validate_wg_key(priv_raw, "PrivateKey")?;
-    validate_wg_key(pub_raw, "PublicKey")?;
+    let pub_bytes = validate_wg_key(pub_raw, "PublicKey")?;
     if !psk_raw.is_empty() {
         validate_wg_key(psk_raw, "PresharedKey")?;
     }
@@ -375,7 +375,22 @@ pub fn parse_wg_conf(raw_text: &str, fallback_name: &str) -> Result<ParsedConf, 
         None => 25,
     };
 
-    let fingerprint = sha256_hex_prefix(&priv_bytes, 16);
+    // Hash PrivateKey + Peer PublicKey + Endpoint host so providers that share one key pair
+    // across locations (Surfshark, Mullvad, Windscribe) get distinct sticky slots while port-only
+    // endpoint edits keep their existing slot.
+    let endpoint_host = endpoint
+        .strip_prefix('[')
+        .and_then(|rest| rest.split_once("]:").map(|(h, _)| h))
+        .or_else(|| endpoint.rsplit_once(':').map(|(h, _)| h))
+        .unwrap_or(&endpoint);
+    let mut fp_input =
+        Vec::with_capacity(priv_bytes.len() + pub_bytes.len() + endpoint_host.len() + 2);
+    fp_input.extend_from_slice(&priv_bytes);
+    fp_input.push(0);
+    fp_input.extend_from_slice(&pub_bytes);
+    fp_input.push(0);
+    fp_input.extend_from_slice(endpoint_host.to_ascii_lowercase().as_bytes());
+    let fingerprint = sha256_hex_prefix(&fp_input, 16);
     let mut name = sanitize_name(fallback_name);
     if name.is_empty() {
         for c in &comments {
@@ -420,7 +435,7 @@ pub fn allocate_slots(
     let mut seen_fps: HashSet<String> = HashSet::new();
     for item in &parsed_confs {
         if !seen_fps.insert(item.fingerprint.clone()) {
-            return Err(format!("Duplicate WireGuard PrivateKey in {}", item.name));
+            return Err(format!("Duplicate WireGuard tunnel in {}", item.name));
         }
     }
     if parsed_confs.len() > MAX_SLOTS {
@@ -1147,10 +1162,29 @@ mod tests {
     }
 
     #[test]
-    fn test_duplicate_private_key_rejected() {
+    fn test_duplicate_tunnel_rejected_and_shared_private_key_allowed() {
         let c1 = parse_wg_conf(&conf(7, "10.2.0.2/32", ""), "a").unwrap();
         let c2 = parse_wg_conf(&conf(7, "10.2.0.2/32", ""), "b").unwrap();
         assert!(allocate_slots(vec![c1, c2], &BTreeMap::new()).is_err());
+
+        // Surfshark / Mullvad style: same PrivateKey across distinct server locations
+        let sg = format!(
+            "[Interface]\nAddress = 10.14.0.2/16\nPrivateKey = {}\nDNS = 162.252.172.57\n[Peer]\nPublicKey = {}\nAllowedIPs = 0.0.0.0/0\nEndpoint = sg-sng.prod.surfshark.com:51820\n",
+            key(42),
+            key(101)
+        );
+        let jp = format!(
+            "[Interface]\nAddress = 10.14.0.2/16\nPrivateKey = {}\nDNS = 162.252.172.57\n[Peer]\nPublicKey = {}\nAllowedIPs = 0.0.0.0/0\nEndpoint = jp-tok.prod.surfshark.com:51820\n",
+            key(42),
+            key(102)
+        );
+        let p_sg = parse_wg_conf(&sg, "sg-sng").unwrap();
+        let p_jp = parse_wg_conf(&jp, "jp-tok").unwrap();
+        assert_ne!(p_sg.fingerprint, p_jp.fingerprint);
+        let (alloc, _) = allocate_slots(vec![p_sg, p_jp], &BTreeMap::new()).unwrap();
+        assert_eq!(alloc.len(), 2);
+        assert_eq!(alloc[0].slot, 0);
+        assert_eq!(alloc[1].slot, 1);
     }
 
     #[test]
