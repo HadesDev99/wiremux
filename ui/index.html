@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232563eb'/%3E%3Cstop offset='1' stop-color='%230ea5e9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='system-ui,sans-serif' font-size='13' font-weight='800' fill='%23fff'%3EWM%3C/text%3E%3C/svg%3E">
 <title>WireMux Dashboard</title>
 <style>
   :root {
@@ -21,7 +22,10 @@
     --ok-text: #065f46;
     --ok-bg: #ecfdf5;
     --ok-border: #a7f3d0;
-    --warn: #f59e0b;
+    --warn: #d97706;
+    --warn-text: #92400e;
+    --warn-bg: #fffbeb;
+    --warn-border: #fde68a;
     --danger: #dc2626;
     --danger-text: #b91c1c;
     --danger-bg: #fef2f2;
@@ -50,6 +54,9 @@
     --ok-bg: rgba(34,197,94,.12);
     --ok-border: rgba(34,197,94,.35);
     --warn: #f59e0b;
+    --warn-text: #fde68a;
+    --warn-bg: rgba(245,158,11,.14);
+    --warn-border: rgba(245,158,11,.42);
     --danger: #ef4444;
     --danger-text: #fca5a5;
     --danger-bg: rgba(239,68,68,.14);
@@ -151,12 +158,27 @@
   button:disabled { opacity: .45; cursor: not-allowed; }
   button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
   button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.warn-btn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+  button.warn-btn:hover:not(:disabled) { opacity: .9; }
   button.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
   button.danger:hover:not(:disabled) { opacity: .88; }
   button.small { padding: 4px 9px; font-size: 12px; }
+  .banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    font-size: 13px;
+    font-weight: 500;
+  }
   .layout {
     display: grid;
-    grid-template-columns: 330px minmax(0, 1fr);
+    grid-template-columns: 336px minmax(0, 1fr);
     gap: 16px;
     padding: 16px 20px 28px;
     max-width: 1480px;
@@ -182,6 +204,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+  }
+  .card-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-transform: none;
+    letter-spacing: 0;
   }
   .stats-grid {
     display: grid;
@@ -203,7 +233,7 @@
   .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
   .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  input[type="text"], input[type="number"], input[type="password"], select {
+  input[type="text"], input[type="search"], input[type="number"], input[type="password"], select {
     width: 100%;
     background: var(--panel-2);
     border: 1px solid var(--border);
@@ -213,11 +243,12 @@
     font-size: 13px;
     font-family: var(--mono);
   }
+  select { font-family: var(--sans); }
   input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
   .dropzone {
     border: 1.5px dashed var(--border-strong);
     border-radius: 10px;
-    padding: 16px 12px;
+    padding: 15px 12px;
     text-align: center;
     background: var(--panel-2);
     cursor: pointer;
@@ -254,6 +285,18 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12px;
+  }
+  .toolbar-left {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .search-input {
+    width: 220px !important;
+    padding: 5px 10px !important;
+    font-family: var(--sans) !important;
+    font-size: 13px !important;
   }
   .seg {
     display: inline-flex;
@@ -336,6 +379,7 @@
     <button id="btn-reload" class="hidden">Reload</button>
     <button id="btn-stop" class="danger hidden">Stop</button>
     <button id="btn-probe-all">Probe All IPs</button>
+    <button id="btn-lang" title="Switch language">VI</button>
     <button id="btn-theme" title="Toggle theme">Dark</button>
   </div>
 </header>
@@ -344,69 +388,74 @@
   <aside class="stack">
     <div class="card" id="confs-card">
       <h2>
-        <span>WireGuard Configs</span>
-        <span id="conf-count" class="muted">0 files</span>
+        <span data-i18n="configs_title">WireGuard Configs</span>
+        <span class="card-head-right">
+          <span id="conf-count" class="muted">0 files</span>
+          <button id="btn-clear-confs" type="button" class="small danger hidden" data-i18n="clear_all">Clear All</button>
+        </span>
       </h2>
       <div id="dropzone" class="dropzone">
-        <strong>Drop .conf files here or click to import</strong>
-        <span>Overlapping 10.2.0.2/32 addresses are isolated automatically</span>
+        <strong data-i18n="drop_title">Drop .conf files here or click to import</strong>
+        <span data-i18n="drop_sub">Supports Surfshark, Proton, Mullvad, WARP (shared keys &amp; IPs isolated automatically)</span>
         <input id="file-input" type="file" accept=".conf" multiple class="hidden">
       </div>
       <div id="conf-list" class="conf-list"></div>
     </div>
 
     <div class="card" id="settings-card">
-      <h2><span>Settings</span></h2>
+      <h2><span data-i18n="settings_title">Settings</span></h2>
       <div id="managed-form">
         <div class="field">
-          <label for="cfg-confs">Config Directory</label>
+          <label for="cfg-confs" data-i18n="lbl_confs_dir">Config Directory</label>
           <input id="cfg-confs" type="text" placeholder="/path/to/confs">
         </div>
         <div class="row-2">
           <div class="field">
-            <label for="cfg-port">Start Port</label>
+            <label for="cfg-port" data-i18n="lbl_start_port">Start Port</label>
             <input id="cfg-port" type="number" min="1" max="65000" value="10000">
           </div>
           <div class="field">
-            <label for="cfg-listen">Listen Host</label>
+            <label for="cfg-listen" data-i18n="lbl_listen_host">Listen Host</label>
             <input id="cfg-listen" type="text" value="127.0.0.1">
           </div>
         </div>
-        <div class="row-2">
-          <div class="field">
-            <label for="cfg-pub">Export Host (optional)</label>
-            <input id="cfg-pub" type="text" placeholder="auto">
-          </div>
-          <div class="field">
-            <label for="cfg-ka">Keepalive (sec)</label>
-            <input id="cfg-ka" type="number" min="-1" max="300" value="-1">
-          </div>
+        <div class="field">
+          <label for="cfg-pub" data-i18n="lbl_export_host">Export Host (optional)</label>
+          <input id="cfg-pub" type="text" placeholder="auto">
         </div>
         <div class="field">
-          <label for="cfg-user">Proxy Username</label>
+          <label for="cfg-ka" data-i18n="lbl_keepalive">Keepalive Mode</label>
+          <select id="cfg-ka">
+            <option value="-1" data-i18n="ka_file">Keep from .conf</option>
+            <option value="0" data-i18n="ka_zero">0s: Sleep when idle (Surfshark / pools)</option>
+            <option value="25" data-i18n="ka_warm">25s: Keep always warm</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cfg-user" data-i18n="lbl_user">Proxy Username</label>
           <input id="cfg-user" type="text">
         </div>
         <div class="field">
-          <label for="cfg-pass">Proxy Password</label>
+          <label for="cfg-pass" data-i18n="lbl_pass">Proxy Password</label>
           <div class="inline-group">
             <input id="cfg-pass" type="password">
             <button id="btn-reveal" type="button" class="small">Show</button>
           </div>
         </div>
         <div class="actions" style="margin-top:8px;">
-          <button id="btn-save" class="primary" style="width:100%;">Save Settings</button>
+          <button id="btn-save" class="primary" style="width:100%;" data-i18n="btn_save">Save Settings</button>
         </div>
       </div>
       <div id="daemon-info" class="hidden">
-        <p class="muted" style="margin:0 0 10px;">
-          Running attached to the system daemon. Manage .conf files on the host via <code>wiremux up</code>.
+        <p class="muted" style="margin:0 0 10px;" data-i18n="daemon_hint">
+          Running attached to the system daemon. Manage .conf files on the host via wiremux up.
         </p>
         <div class="field">
-          <label>Listen Host</label>
+          <label data-i18n="lbl_listen_host">Listen Host</label>
           <input id="ro-listen" type="text" readonly>
         </div>
         <div class="field">
-          <label>Proxy Username</label>
+          <label data-i18n="lbl_user">Proxy Username</label>
           <input id="ro-user" type="text" readonly>
         </div>
       </div>
@@ -414,49 +463,61 @@
   </aside>
 
   <main class="stack">
+    <div id="reload-banner" class="banner hidden">
+      <span data-i18n="reload_hint">Config or settings changed while running. Click Reload to apply changes.</span>
+      <button id="btn-banner-reload" type="button" class="small primary" data-i18n="btn_reload_now">Reload Now</button>
+    </div>
+
     <div class="stats-grid">
       <div class="stat">
-        <div class="stat-label">Active Tunnels</div>
+        <div class="stat-label" data-i18n="st_active">Active Tunnels</div>
         <div class="stat-value" id="st-tunnels">0</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Recent Handshakes</div>
+        <div class="stat-label" data-i18n="st_hs">Recent Handshakes</div>
         <div class="stat-value" id="st-hs">0</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Active Connections</div>
+        <div class="stat-label" data-i18n="st_conns">Active Connections</div>
         <div class="stat-value" id="st-conns">0</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Total Traffic</div>
+        <div class="stat-label" data-i18n="st_traffic">Total Traffic</div>
         <div class="stat-value" id="st-traffic">0 B</div>
       </div>
     </div>
 
     <div class="card">
       <div class="toolbar">
-        <div class="seg" id="fmt-seg">
-          <button data-fmt="http" class="active">HTTP</button>
-          <button data-fmt="socks5">SOCKS5</button>
-          <button data-fmt="named">Named</button>
-          <button data-fmt="raw">Raw</button>
+        <div class="toolbar-left">
+          <div class="seg" id="fmt-seg">
+            <button data-fmt="http" class="active">HTTP</button>
+            <button data-fmt="socks5">SOCKS5</button>
+            <button data-fmt="named">Named</button>
+            <button data-fmt="raw">Raw</button>
+          </div>
+          <div class="seg" id="scope-seg">
+            <button data-scope="all" class="active" data-i18n="scope_all">All</button>
+            <button data-scope="probed" data-i18n="scope_probed">Probed Only</button>
+          </div>
+          <input id="filter-input" class="search-input" type="search" placeholder="Search tunnel, port, IP...">
         </div>
         <div class="actions">
           <button id="btn-copy-all" class="primary small">Copy All Proxies</button>
-          <button id="btn-dl-all" class="small">Download .txt</button>
+          <button id="btn-dl-all" class="small" data-i18n="btn_dl">Download .txt</button>
         </div>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Port</th>
-              <th>Tunnel</th>
-              <th>Endpoint</th>
-              <th>Handshake</th>
-              <th>Traffic</th>
-              <th>Exit IP</th>
-              <th>Action</th>
+              <th data-i18n="th_port">Port</th>
+              <th data-i18n="th_tunnel">Tunnel</th>
+              <th data-i18n="th_endpoint">Endpoint</th>
+              <th data-i18n="th_hs">Handshake</th>
+              <th data-i18n="th_traffic">Traffic</th>
+              <th data-i18n="th_exit">Exit IP</th>
+              <th data-i18n="th_action">Action</th>
             </tr>
           </thead>
           <tbody id="tunnel-rows">
@@ -478,12 +539,192 @@
     window.history.replaceState(null, "", window.location.pathname);
   }
 
+  const I18N = {
+    en: {
+      mode: "Mode: ",
+      running: "Running",
+      stopped: "Stopped",
+      start: "Start Tunnels",
+      reload: "Reload",
+      reload_pending: "Reload *",
+      stop: "Stop",
+      probe_all: "Probe All IPs",
+      probing: "Probing...",
+      configs_title: "WireGuard Configs",
+      clear_all: "Clear All",
+      drop_title: "Drop .conf files here or click to import",
+      drop_sub: "Supports Surfshark, Proton, Mullvad, WARP (shared keys & IPs isolated automatically)",
+      no_confs: "No .conf files yet",
+      remove: "Remove",
+      settings_title: "Settings",
+      lbl_confs_dir: "Config Directory",
+      lbl_start_port: "Start Port",
+      lbl_listen_host: "Listen Host",
+      lbl_export_host: "Export Host (optional)",
+      lbl_keepalive: "Keepalive Mode",
+      ka_file: "Keep from .conf",
+      ka_zero: "0s: Sleep when idle (Surfshark / pools)",
+      ka_warm: "25s: Keep always warm",
+      lbl_user: "Proxy Username",
+      lbl_pass: "Proxy Password",
+      show: "Show",
+      hide: "Hide",
+      btn_save: "Save Settings",
+      daemon_hint: "Running attached to the system daemon. Manage .conf files on the host via wiremux up.",
+      reload_hint: "Config or settings changed while running. Click Reload to apply changes.",
+      btn_reload_now: "Reload Now",
+      st_active: "Active Tunnels",
+      st_hs: "Recent Handshakes",
+      st_conns: "Active Connections",
+      st_traffic: "Total Traffic",
+      scope_all: "All",
+      scope_probed: "Probed Only",
+      search_ph: "Search tunnel, port, IP...",
+      copy_all: "Copy All Proxies",
+      copy_filtered: "Copy Visible",
+      btn_dl: "Download .txt",
+      th_port: "Port",
+      th_tunnel: "Tunnel",
+      th_endpoint: "Endpoint",
+      th_hs: "Handshake",
+      th_traffic: "Traffic",
+      th_exit: "Exit IP",
+      th_action: "Action",
+      empty_tunnels: "No active tunnels. Import .conf files and click Start Tunnels.",
+      empty_match: "No tunnels match the current filter.",
+      idle: "Idle",
+      not_probed: "Not probed",
+      copy: "Copy",
+      probe: "Probe",
+      confirm_clear: "Remove all {n} .conf files from this folder?",
+      cleared: "Removed {n} config file(s)",
+      saved: "Settings saved",
+      started: "Tunnels started",
+      stopped_msg: "Tunnels stopped",
+      reloaded: "Tunnels reloaded",
+      probe_done: "Exit IP probe finished",
+      no_copy: "No matching tunnels to copy",
+      no_dl: "No matching tunnels to download",
+      copied_n: "Copied {n} {fmt} proxies",
+      copied_port: "Copied port {port}",
+      imported_n: "Imported {n} config file(s)",
+      removed_one: "Removed {f}",
+      file_one: "file",
+      file_many: "files",
+      dark: "Dark",
+      light: "Light"
+    },
+    vi: {
+      mode: "Chế độ: ",
+      running: "Đang chạy",
+      stopped: "Đã dừng",
+      start: "Bật cổng Proxy",
+      reload: "Tải lại",
+      reload_pending: "Tải lại *",
+      stop: "Dừng",
+      probe_all: "Kiểm tra toàn bộ IP",
+      probing: "Đang kiểm tra...",
+      configs_title: "Tệp cấu hình WireGuard",
+      clear_all: "Xóa hết",
+      drop_title: "Kéo thả tệp .conf vào đây hoặc bấm để chọn",
+      drop_sub: "Hỗ trợ Surfshark, Proton, Mullvad, WARP (tự tách khóa chung và IP trùng)",
+      no_confs: "Chưa có tệp .conf nào",
+      remove: "Xóa",
+      settings_title: "Cài đặt",
+      lbl_confs_dir: "Thư mục tệp .conf",
+      lbl_start_port: "Cổng bắt đầu",
+      lbl_listen_host: "Địa chỉ lắng nghe",
+      lbl_export_host: "IP/Host xuất danh sách (tùy chọn)",
+      lbl_keepalive: "Chế độ giữ kết nối (Keepalive)",
+      ka_file: "Giữ theo tệp .conf",
+      ka_zero: "0s: Ngủ khi rảnh (Surfshark / nhiều cổng)",
+      ka_warm: "25s: Giữ nóng liên tục",
+      lbl_user: "Tài khoản Proxy",
+      lbl_pass: "Mật khẩu Proxy",
+      show: "Hiện",
+      hide: "Ẩn",
+      btn_save: "Lưu cài đặt",
+      daemon_hint: "Đang chạy kèm dịch vụ hệ thống (daemon). Quản lý tệp .conf trên VPS bằng lệnh wiremux up.",
+      reload_hint: "Cấu hình đã thay đổi lúc đang chạy. Bấm Tải lại để áp dụng cho các cổng.",
+      btn_reload_now: "Tải lại ngay",
+      st_active: "Cổng đang mở",
+      st_hs: "Bắt tay gần đây",
+      st_conns: "Kết nối hiện tại",
+      st_traffic: "Tổng lưu lượng",
+      scope_all: "Tất cả",
+      scope_probed: "Đã có IP",
+      search_ph: "Tìm tên, cổng, IP đầu ra...",
+      copy_all: "Chép tất cả Proxy",
+      copy_filtered: "Chép danh sách lọc",
+      btn_dl: "Tải .txt",
+      th_port: "Cổng",
+      th_tunnel: "Tên cổng",
+      th_endpoint: "Máy chủ đích",
+      th_hs: "Trạng thái",
+      th_traffic: "Lưu lượng",
+      th_exit: "IP đầu ra",
+      th_action: "Thao tác",
+      empty_tunnels: "Chưa có cổng nào chạy. Kéo thả tệp .conf rồi bấm Bật cổng Proxy.",
+      empty_match: "Không có cổng nào khớp bộ lọc hiện tại.",
+      idle: "Ngủ",
+      not_probed: "Chưa kiểm tra",
+      copy: "Chép",
+      probe: "Kiểm IP",
+      confirm_clear: "Xóa toàn bộ {n} tệp .conf khỏi thư mục này?",
+      cleared: "Đã xóa {n} tệp cấu hình",
+      saved: "Đã lưu cài đặt",
+      started: "Đã bật các cổng Proxy",
+      stopped_msg: "Đã dừng các cổng Proxy",
+      reloaded: "Đã tải lại các cổng Proxy",
+      probe_done: "Đã kiểm tra xong IP đầu ra",
+      no_copy: "Không có cổng nào phù hợp để chép",
+      no_dl: "Không có cổng nào phù hợp để tải",
+      copied_n: "Đã chép {n} proxy dạng {fmt}",
+      copied_port: "Đã chép cổng {port}",
+      imported_n: "Đã nạp {n} tệp cấu hình",
+      removed_one: "Đã xóa {f}",
+      file_one: "tệp",
+      file_many: "tệp",
+      dark: "Tối",
+      light: "Sáng"
+    }
+  };
+
+  let lang = localStorage.getItem("wiremux_lang") || "en";
+  if (!I18N[lang]) lang = "en";
   let state = null;
   let fmt = "http";
+  let scope = "all";
+  let filterQuery = "";
   let dirtySettings = false;
+  let needsReload = false;
+  let probingAll = false;
   let toastTimer = null;
 
   const $ = (id) => document.getElementById(id);
+  const tr = (key, vars) => {
+    let s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) s = s.replace("{" + k + "}", String(v));
+    }
+    return s;
+  };
+
+  function applyI18nStatic() {
+    document.documentElement.lang = lang;
+    for (const el of document.querySelectorAll("[data-i18n]")) {
+      el.textContent = tr(el.dataset.i18n);
+    }
+    $("filter-input").placeholder = tr("search_ph");
+    $("btn-lang").textContent = lang === "en" ? "VI" : "EN";
+    $("btn-start").textContent = tr("start");
+    $("btn-stop").textContent = tr("stop");
+    $("btn-probe-all").textContent = probingAll ? tr("probing") : tr("probe_all");
+    const isDark = document.documentElement.dataset.theme === "dark";
+    $("btn-theme").textContent = isDark ? tr("light") : tr("dark");
+    const passVisible = $("cfg-pass").type === "text";
+    $("btn-reveal").textContent = passVisible ? tr("hide") : tr("show");
+  }
 
   function showToast(msg, isErr) {
     const el = $("toast");
@@ -546,10 +787,10 @@
   }
 
   function fmtHandshake(epoch) {
-    if (!epoch || epoch <= 0) return { label: "Idle", cls: "warn" };
+    if (!epoch || epoch <= 0) return { label: tr("idle"), cls: "warn" };
     const age = Math.max(0, Math.floor(Date.now() / 1000) - epoch);
-    if (age <= 180) return { label: age + "s ago", cls: "ok" };
-    return { label: Math.floor(age / 60) + "m ago", cls: "warn" };
+    if (age <= 180) return { label: age + "s", cls: "ok" };
+    return { label: Math.floor(age / 60) + "m", cls: "warn" };
   }
 
   function esc(s) {
@@ -575,23 +816,53 @@
     return `http://${u}:${p}@${h}:${t.port}`;
   }
 
+  function syncKeepaliveSelect(val) {
+    const sel = $("cfg-ka");
+    const vStr = String(val != null ? val : -1);
+    let opt = Array.from(sel.options).find((o) => o.value === vStr);
+    if (!opt) {
+      opt = document.createElement("option");
+      opt.value = vStr;
+      opt.textContent = vStr + "s (custom)";
+      sel.appendChild(opt);
+    }
+    sel.value = vStr;
+  }
+
+  function getVisibleTunnels() {
+    const all = (state && state.tunnels) || [];
+    const q = filterQuery.trim().toLowerCase();
+    return all.filter((t) => {
+      if (scope === "probed" && !t.exit_ip) return false;
+      if (!q) return true;
+      const hay = `${t.port} ${t.name || ""} ${t.endpoint || ""} ${t.exit_ip || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
   function render() {
     if (!state) return;
     $("ver").textContent = "v" + (state.version || "");
-    $("mode-pill").textContent = "Mode: " + state.mode;
+    $("mode-pill").textContent = tr("mode") + state.mode;
     const runPill = $("run-pill");
     if (state.running) {
       runPill.className = "pill ok";
-      runPill.innerHTML = '<span class="dot ok"></span><span>Running</span>';
+      runPill.innerHTML = `<span class="dot ok"></span><span>${esc(tr("running"))}</span>`;
     } else {
+      needsReload = false;
       runPill.className = "pill stopped";
-      runPill.innerHTML = '<span class="dot err"></span><span>Stopped</span>';
+      runPill.innerHTML = `<span class="dot err"></span><span>${esc(tr("stopped"))}</span>`;
     }
 
     const managed = !!state.managed;
     $("btn-start").classList.toggle("hidden", !managed || state.running);
     $("btn-stop").classList.toggle("hidden", !managed || !state.running);
-    $("btn-reload").classList.toggle("hidden", !managed || !state.running);
+    const reloadBtn = $("btn-reload");
+    reloadBtn.classList.toggle("hidden", !managed || !state.running);
+    reloadBtn.classList.toggle("warn-btn", needsReload && state.running);
+    reloadBtn.textContent = needsReload ? tr("reload_pending") : tr("reload");
+    $("reload-banner").classList.toggle("hidden", !(managed && state.running && needsReload));
+
     $("confs-card").classList.toggle("hidden", !managed);
     $("managed-form").classList.toggle("hidden", !managed);
     $("daemon-info").classList.toggle("hidden", managed);
@@ -601,7 +872,7 @@
       $("cfg-port").value = state.start_port || 10000;
       $("cfg-listen").value = state.listen_host || "127.0.0.1";
       $("cfg-pub").value = state.public_host || "";
-      $("cfg-ka").value = state.keepalive != null ? state.keepalive : -1;
+      syncKeepaliveSelect(state.keepalive);
       $("cfg-user").value = state.user || "";
       $("cfg-pass").value = state.pass || "";
     }
@@ -611,14 +882,15 @@
     }
 
     const files = state.conf_files || [];
-    $("conf-count").textContent = files.length + (files.length === 1 ? " file" : " files");
+    $("conf-count").textContent = files.length + " " + (files.length === 1 ? tr("file_one") : tr("file_many"));
+    $("btn-clear-confs").classList.toggle("hidden", files.length === 0);
     const cl = $("conf-list");
     if (files.length === 0) {
-      cl.innerHTML = '<div class="muted" style="text-align:center;padding:8px;">No .conf files yet</div>';
+      cl.innerHTML = `<div class="muted" style="text-align:center;padding:8px;">${esc(tr("no_confs"))}</div>`;
     } else {
       cl.innerHTML = files.map((f) => (
         `<div class="conf-item"><span title="${esc(f)}">${esc(f)}</span>` +
-        `<button class="small danger" data-del="${esc(f)}">Remove</button></div>`
+        `<button class="small danger" data-del="${esc(f)}">${esc(tr("remove"))}</button></div>`
       )).join("");
     }
 
@@ -636,25 +908,35 @@
     $("st-conns").textContent = String(state.active_conns || 0);
     $("st-traffic").textContent = fmtBytes(totalBytes);
 
+    const visible = getVisibleTunnels();
+    const isFiltered = scope !== "all" || filterQuery.trim().length > 0;
+    $("btn-copy-all").textContent = isFiltered
+      ? `${tr("copy_filtered")} (${visible.length})`
+      : tr("copy_all");
+
     const tbody = $("tunnel-rows");
     if (tunnels.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty">No active tunnels. Import .conf files and click Start Tunnels.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="7" class="empty">${esc(tr("empty_tunnels"))}</td></tr>`;
       return;
     }
-    tbody.innerHTML = tunnels.map((t) => {
+    if (visible.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty">${esc(tr("empty_match"))}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = visible.map((t) => {
       const hs = fmtHandshake(t.last_handshake_epoch);
       const traffic = `${fmtBytes(t.rx_bytes)} / ${fmtBytes(t.tx_bytes)}`;
-      const exitIp = t.exit_ip ? esc(t.exit_ip) : '<span class="muted">Not probed</span>';
+      const exitIp = t.exit_ip ? esc(t.exit_ip) : `<span class="muted">${esc(tr("not_probed"))}</span>`;
       return `<tr>
         <td class="mono">:${t.port}</td>
         <td>${esc(t.name)}</td>
         <td class="mono">${esc(t.endpoint || "Kernel")}</td>
-        <td><span class="dot ${hs.cls}" style="display:inline-block;margin-right:6px;"></span>${hs.label}</td>
+        <td><span class="dot ${hs.cls}" style="display:inline-block;margin-right:6px;"></span>${esc(hs.label)}</td>
         <td class="mono">${traffic}</td>
         <td class="mono">${exitIp}</td>
         <td>
-          <button class="small" data-copy="${t.port}">Copy</button>
-          <button class="small" data-probe="${t.port}">Probe</button>
+          <button class="small" data-copy="${t.port}">${esc(tr("copy"))}</button>
+          <button class="small" data-probe="${t.port}">${esc(tr("probe"))}</button>
         </td>
       </tr>`;
     }).join("");
@@ -671,14 +953,15 @@
   }
 
   for (const id of ["cfg-confs", "cfg-port", "cfg-listen", "cfg-pub", "cfg-ka", "cfg-user", "cfg-pass"]) {
-    $(id).addEventListener("input", () => { dirtySettings = true; });
+    const evName = id === "cfg-ka" ? "change" : "input";
+    $(id).addEventListener(evName, () => { dirtySettings = true; });
   }
 
   $("btn-reveal").addEventListener("click", () => {
     const inp = $("cfg-pass");
     const show = inp.type === "password";
     inp.type = show ? "text" : "password";
-    $("btn-reveal").textContent = show ? "Hide" : "Show";
+    $("btn-reveal").textContent = show ? tr("hide") : tr("show");
   });
 
   async function saveSettings() {
@@ -694,10 +977,23 @@
     dirtySettings = false;
   }
 
+  async function doReload() {
+    try {
+      if (dirtySettings) await saveSettings();
+      await apiPost("/api/reload");
+      needsReload = false;
+      showToast(tr("reloaded"));
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  }
+
   $("btn-save").addEventListener("click", async () => {
     try {
       await saveSettings();
-      showToast("Settings saved");
+      if (state && state.running) needsReload = true;
+      showToast(tr("saved"));
       await refresh();
     } catch (e) {
       showToast(e.message, true);
@@ -708,7 +1004,8 @@
     try {
       if (dirtySettings) await saveSettings();
       await apiPost("/api/start");
-      showToast("Tunnels started");
+      needsReload = false;
+      showToast(tr("started"));
       await refresh();
     } catch (e) { showToast(e.message, true); }
   });
@@ -716,32 +1013,30 @@
   $("btn-stop").addEventListener("click", async () => {
     try {
       await apiPost("/api/stop");
-      showToast("Tunnels stopped");
+      needsReload = false;
+      showToast(tr("stopped_msg"));
       await refresh();
     } catch (e) { showToast(e.message, true); }
   });
 
-  $("btn-reload").addEventListener("click", async () => {
-    try {
-      await apiPost("/api/reload");
-      showToast("Tunnels reloaded");
-      await refresh();
-    } catch (e) { showToast(e.message, true); }
-  });
+  $("btn-reload").addEventListener("click", doReload);
+  $("btn-banner-reload").addEventListener("click", doReload);
 
   $("btn-probe-all").addEventListener("click", async () => {
     const btn = $("btn-probe-all");
+    probingAll = true;
     btn.disabled = true;
-    btn.textContent = "Probing...";
+    btn.textContent = tr("probing");
     try {
       await apiPost("/api/probe", {});
-      showToast("Exit IP probe finished");
+      showToast(tr("probe_done"));
       await refresh();
     } catch (e) {
       showToast(e.message, true);
     } finally {
+      probingAll = false;
       btn.disabled = false;
-      btn.textContent = "Probe All IPs";
+      btn.textContent = tr("probe_all");
     }
   });
 
@@ -754,22 +1049,39 @@
     }
   });
 
+  $("scope-seg").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-scope]");
+    if (!b) return;
+    scope = b.dataset.scope;
+    for (const el of $("scope-seg").querySelectorAll("button")) {
+      el.classList.toggle("active", el === b);
+    }
+    render();
+  });
+
+  $("filter-input").addEventListener("input", (ev) => {
+    filterQuery = ev.target.value || "";
+    render();
+  });
+
   $("btn-copy-all").addEventListener("click", async () => {
-    if (!state || !state.tunnels || state.tunnels.length === 0) {
-      showToast("No active tunnels to copy", true);
+    const list = getVisibleTunnels();
+    if (list.length === 0) {
+      showToast(tr("no_copy"), true);
       return;
     }
-    const text = state.tunnels.map((t) => formatProxyLine(t, fmt)).join("\n");
+    const text = list.map((t) => formatProxyLine(t, fmt)).join("\n");
     await copyText(text);
-    showToast("Copied " + state.tunnels.length + " " + fmt.toUpperCase() + " proxies");
+    showToast(tr("copied_n", { n: list.length, fmt: fmt.toUpperCase() }));
   });
 
   $("btn-dl-all").addEventListener("click", () => {
-    if (!state || !state.tunnels || state.tunnels.length === 0) {
-      showToast("No active tunnels to download", true);
+    const list = getVisibleTunnels();
+    if (list.length === 0) {
+      showToast(tr("no_dl"), true);
       return;
     }
-    const text = state.tunnels.map((t) => formatProxyLine(t, fmt)).join("\n") + "\n";
+    const text = list.map((t) => formatProxyLine(t, fmt)).join("\n") + "\n";
     const blob = new Blob([text], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -785,7 +1097,7 @@
       const t = (state.tunnels || []).find((x) => x.port === port);
       if (t) {
         await copyText(formatProxyLine(t, fmt));
-        showToast("Copied port " + port);
+        showToast(tr("copied_port", { port }));
       }
       return;
     }
@@ -801,7 +1113,7 @@
         showToast(e.message, true);
       } finally {
         probeBtn.disabled = false;
-        probeBtn.textContent = "Probe";
+        probeBtn.textContent = tr("probe");
       }
     }
   });
@@ -809,12 +1121,39 @@
   $("conf-list").addEventListener("click", async (ev) => {
     const delBtn = ev.target.closest("button[data-del]");
     if (!delBtn) return;
+    const f = delBtn.dataset.del;
     try {
-      await apiPost("/api/delete", { filename: delBtn.dataset.del });
-      showToast("Removed " + delBtn.dataset.del);
+      await apiPost("/api/delete", { filename: f });
+      if (state && state.running) needsReload = true;
+      showToast(tr("removed_one", { f }));
       await refresh();
     } catch (e) {
       showToast(e.message, true);
+    }
+  });
+
+  $("btn-clear-confs").addEventListener("click", async () => {
+    const files = (state && state.conf_files) || [];
+    if (files.length === 0) return;
+    if (!window.confirm(tr("confirm_clear", { n: files.length }))) return;
+    const btn = $("btn-clear-confs");
+    btn.disabled = true;
+    let removed = 0;
+    try {
+      for (let i = 0; i < files.length; i += 10) {
+        const chunk = files.slice(i, i + 10);
+        const results = await Promise.allSettled(
+          chunk.map((filename) => apiPost("/api/delete", { filename }))
+        );
+        removed += results.filter((r) => r.status === "fulfilled").length;
+      }
+      if (removed > 0 && state && state.running) needsReload = true;
+      showToast(tr("cleared", { n: removed }));
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -834,7 +1173,8 @@
       }
     }
     if (ok > 0) {
-      showToast("Imported " + ok + " config file(s)");
+      if (state && state.running) needsReload = true;
+      showToast(tr("imported_n", { n: ok }));
       await refresh();
     }
   }
@@ -857,7 +1197,7 @@
   const applyTheme = (mode) => {
     const isDark = mode === "dark";
     document.documentElement.dataset.theme = isDark ? "dark" : "light";
-    $("btn-theme").textContent = isDark ? "Light" : "Dark";
+    $("btn-theme").textContent = isDark ? tr("light") : tr("dark");
   };
   applyTheme(localStorage.getItem("wiremux_theme") || "light");
   $("btn-theme").addEventListener("click", () => {
@@ -865,7 +1205,14 @@
     localStorage.setItem("wiremux_theme", next);
     applyTheme(next);
   });
+  $("btn-lang").addEventListener("click", () => {
+    lang = lang === "en" ? "vi" : "en";
+    localStorage.setItem("wiremux_lang", lang);
+    applyI18nStatic();
+    render();
+  });
 
+  applyI18nStatic();
   refresh();
   setInterval(refresh, 2500);
 })();
