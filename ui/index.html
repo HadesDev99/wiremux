@@ -799,7 +799,7 @@
   const fi = $("file-input");
   dz.addEventListener("click", () => fi.click());
   fi.addEventListener("change", () => {
-    if (fi.files && fi.files.length) importFiles(fi.files);
+    if (fi.files && fi.files.length) importFiles(Array.from(fi.files));
     fi.value = "";
   });
   dz.addEventListener("dragover", (ev) => { ev.preventDefault(); dz.classList.add("drag"); });
@@ -807,7 +807,7 @@
   dz.addEventListener("drop", (ev) => {
     ev.preventDefault();
     dz.classList.remove("drag");
-    if (ev.dataTransfer && ev.dataTransfer.files.length) importFiles(ev.dataTransfer.files);
+    if (ev.dataTransfer && ev.dataTransfer.files.length) importFiles(Array.from(ev.dataTransfer.files));
   });
 
   refresh();
