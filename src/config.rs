@@ -767,9 +767,7 @@ pub fn build_wg_setconf_text(item: &AllocatedTunnel) -> String {
     }
     lines.push("AllowedIPs = 0.0.0.0/0".to_string());
     lines.push(format!("Endpoint = {}", item.conf.endpoint));
-    if item.conf.keepalive > 0 {
-        lines.push(format!("PersistentKeepalive = {}", item.conf.keepalive));
-    }
+    lines.push(format!("PersistentKeepalive = {}", item.conf.keepalive));
     lines.join("\n") + "\n"
 }
 
