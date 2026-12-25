@@ -2,6 +2,14 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.0.1] (2026-12-25)
+
+### Added
+
+* **Bounded upload backpressure in userspace engine**: Enforces a per-stream 512 KiB in-flight TX ceiling (`Semaphore` + async waker) in `UserspaceStream` so large uploads over slow VPN links never cause unbounded memory growth.
+* **In-tunnel UDP DNS resolution (`tunnel_dns true`)**: Adds a zero-dependency RFC 1035 IPv4 `A`-record resolver running over `smoltcp` UDP (`1.1.1.1:53` or `[Interface] DNS`) inside each userspace tunnel with automatic cold-tunnel retry and SSRF destination filtering.
+* **Cross-platform embedded sidecar controls (`no_auth true`, `watch_stdin true`)**: Allows local sidecar integrations on macOS, Windows, and Linux to run unauthenticated loopback ports (while still requiring credentials whenever Web UI is enabled), hot-reload or restart single ports via `stdin` (`reload` / `restart <port>`), and exit cleanly on parent stdin EOF with zero orphan processes.
+
 ## [2.0.0] (2026-12-25)
 
 ### Added

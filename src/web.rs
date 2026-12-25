@@ -625,6 +625,7 @@ async fn handle_http_conn(
                         user: Vec::new(),
                         pass: Vec::new(),
                         allow_ips: cidrs,
+                        no_auth: false,
                     };
                     policy.is_client_allowed(peer.ip())
                 };

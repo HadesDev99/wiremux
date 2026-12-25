@@ -29,6 +29,7 @@ pub struct ParsedConf {
     pub preshared_key: String,
     pub endpoint: String,
     pub wg_ipv4: Ipv4Addr,
+    pub dns_ipv4: Option<Ipv4Addr>,
     pub mtu: u16,
     pub keepalive: u16,
 }
@@ -348,6 +349,17 @@ pub fn parse_wg_conf(raw_text: &str, fallback_name: &str) -> Result<ParsedConf, 
         }
     }
 
+    let mut dns_ipv4 = None;
+    if let Some(dns_val) = iface.get("dns") {
+        for part in dns_val.split(',') {
+            let p = part.trim();
+            if let Ok(v4) = p.parse::<Ipv4Addr>() {
+                dns_ipv4 = Some(v4);
+                break;
+            }
+        }
+    }
+
     let mtu = iface
         .get("mtu")
         .and_then(|s| s.parse::<u16>().ok())
@@ -385,6 +397,7 @@ pub fn parse_wg_conf(raw_text: &str, fallback_name: &str) -> Result<ParsedConf, 
         preshared_key: psk_raw.to_string(),
         endpoint,
         wg_ipv4,
+        dns_ipv4,
         mtu,
         keepalive,
     })

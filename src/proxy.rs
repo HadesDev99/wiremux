@@ -4,11 +4,11 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::fs;
-use std::io;
+use std::io::{self, BufRead};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{lookup_host, TcpListener, TcpStream};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
 use crate::config::{decode_base64, parse_wg_conf, sha256_hex_prefix, ParsedConf};
@@ -76,6 +76,7 @@ pub struct AuthPolicy {
     pub user: Vec<u8>,
     pub pass: Vec<u8>,
     pub allow_ips: Vec<Ipv4Cidr>,
+    pub no_auth: bool,
 }
 
 impl AuthPolicy {
@@ -120,13 +121,28 @@ struct DaemonConfig {
     max_conns: usize,
     listen_host: Ipv4Addr,
     web_listen: Option<SocketAddr>,
+    tunnel_dns: bool,
+    watch_stdin: bool,
     listeners: HashMap<u16, ListenerSpec>,
+}
+
+fn parse_bool_flag(raw: &str, line_num: usize, key: &str) -> Result<bool, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(format!(
+            "Line {line_num}: invalid boolean for {key}: {raw:?}"
+        )),
+    }
 }
 
 impl DaemonConfig {
     fn parse(text: &str) -> Result<Self, String> {
         let mut user: Option<String> = None;
         let mut pass: Option<String> = None;
+        let mut no_auth = false;
+        let mut tunnel_dns = false;
+        let mut watch_stdin = false;
         let mut max_conns: usize = 6000;
         let mut listen_host = Ipv4Addr::UNSPECIFIED;
         let mut web_listen: Option<SocketAddr> = None;
@@ -151,6 +167,30 @@ impl DaemonConfig {
                         return Err(format!("Line {}: expected `pass <secret>`", idx + 1));
                     }
                     pass = Some(parts[1].to_string());
+                }
+                "no_auth" => {
+                    if parts.len() != 2 {
+                        return Err(format!("Line {}: expected `no_auth true|false`", idx + 1));
+                    }
+                    no_auth = parse_bool_flag(parts[1], idx + 1, "no_auth")?;
+                }
+                "tunnel_dns" => {
+                    if parts.len() != 2 {
+                        return Err(format!(
+                            "Line {}: expected `tunnel_dns true|false`",
+                            idx + 1
+                        ));
+                    }
+                    tunnel_dns = parse_bool_flag(parts[1], idx + 1, "tunnel_dns")?;
+                }
+                "watch_stdin" => {
+                    if parts.len() != 2 {
+                        return Err(format!(
+                            "Line {}: expected `watch_stdin true|false`",
+                            idx + 1
+                        ));
+                    }
+                    watch_stdin = parse_bool_flag(parts[1], idx + 1, "watch_stdin")?;
                 }
                 "max_conns" => {
                     if parts.len() != 2 {
@@ -243,20 +283,31 @@ impl DaemonConfig {
             }
         }
 
-        let u = user.ok_or_else(|| "Missing `user` directive".to_string())?;
-        let p = pass.ok_or_else(|| "Missing `pass` directive".to_string())?;
-        if u.is_empty() || p.is_empty() {
-            return Err("Username and password must be non-empty".to_string());
-        }
+        let (u_bytes, p_bytes) = if no_auth && web_listen.is_none() {
+            (
+                user.unwrap_or_default().into_bytes(),
+                pass.unwrap_or_default().into_bytes(),
+            )
+        } else {
+            let u = user.ok_or_else(|| "Missing `user` directive".to_string())?;
+            let p = pass.ok_or_else(|| "Missing `pass` directive".to_string())?;
+            if u.is_empty() || p.is_empty() {
+                return Err("Username and password must be non-empty".to_string());
+            }
+            (u.into_bytes(), p.into_bytes())
+        };
         Ok(Self {
             auth: AuthPolicy {
-                user: u.into_bytes(),
-                pass: p.into_bytes(),
+                user: u_bytes,
+                pass: p_bytes,
                 allow_ips,
+                no_auth,
             },
             max_conns,
             listen_host,
             web_listen,
+            tunnel_dns,
+            watch_stdin,
             listeners,
         })
     }
@@ -342,6 +393,7 @@ impl DnsCache {
 struct SharedState {
     auth: RwLock<Arc<AuthPolicy>>,
     dns: DnsCache,
+    tunnel_dns: AtomicBool,
     max_conns: AtomicUsize,
     active_conns: AtomicUsize,
     #[cfg(test)]
@@ -363,6 +415,7 @@ impl SharedState {
         Self {
             auth: RwLock::new(Arc::new(auth)),
             dns: DnsCache::new(),
+            tunnel_dns: AtomicBool::new(false),
             max_conns: AtomicUsize::new(max_conns),
             active_conns: AtomicUsize::new(0),
             #[cfg(test)]
@@ -374,7 +427,14 @@ impl SharedState {
         self.auth.read().expect("auth lock poisoned").clone()
     }
 
-    #[cfg_attr(not(unix), allow(dead_code))]
+    fn tunnel_dns_enabled(&self) -> bool {
+        self.tunnel_dns.load(Ordering::Acquire)
+    }
+
+    fn set_tunnel_dns(&self, enabled: bool) {
+        self.tunnel_dns.store(enabled, Ordering::Release);
+    }
+
     fn update_policy(&self, auth: AuthPolicy, max_conns: usize) {
         if let Ok(mut w) = self.auth.write() {
             *w = Arc::new(auth);
@@ -466,6 +526,7 @@ enum ResolveError {
 
 async fn resolve_safe_ipv4(
     state: &SharedState,
+    backend: &PortBackend,
     host: &str,
     port: u16,
 ) -> Result<SocketAddrV4, ResolveError> {
@@ -481,42 +542,42 @@ async fn resolve_safe_ipv4(
         return Ok(SocketAddrV4::new(v4, port));
     }
 
-    let key = trimmed.to_ascii_lowercase();
-    let ips = if let Some(cached) = state.dns.get(&key) {
+    let lower = trimmed.to_ascii_lowercase();
+    let use_tunnel_dns = state.tunnel_dns_enabled() && matches!(backend, PortBackend::Userspace(_));
+    let cache_key = match backend {
+        PortBackend::Userspace(tunn) if use_tunnel_dns => {
+            format!("wg:{}:{lower}", tunn.endpoint_str)
+        }
+        _ => lower,
+    };
+
+    let ips = if let Some(cached) = state.dns.get(&cache_key) {
         cached
-    } else {
-        let addrs = timeout(CONNECT_TIMEOUT, lookup_host((trimmed, port)))
-            .await
-            .map_err(|_| ResolveError::Failed)?
-            .map_err(|_| ResolveError::Failed)?;
-        let mut found_v4: Vec<Ipv4Addr> = Vec::new();
-        for sa in addrs {
-            match sa.ip() {
-                IpAddr::V4(v) => {
-                    if state.is_dest_blocked(v) {
-                        return Err(ResolveError::Blocked);
-                    }
-                    if !found_v4.contains(&v) {
-                        found_v4.push(v);
-                    }
+    } else if let PortBackend::Userspace(tunn) = backend.clone() {
+        if use_tunnel_dns {
+            let resolved = tunn
+                .resolve_ipv4(trimmed)
+                .await
+                .map_err(|_| ResolveError::Failed)?;
+            let mut found_v4: Vec<Ipv4Addr> = Vec::new();
+            for v in resolved {
+                if state.is_dest_blocked(v) {
+                    return Err(ResolveError::Blocked);
                 }
-                IpAddr::V6(v) => {
-                    if let Some(mapped) = v.to_ipv4_mapped() {
-                        if state.is_dest_blocked(mapped) {
-                            return Err(ResolveError::Blocked);
-                        }
-                        if !found_v4.contains(&mapped) {
-                            found_v4.push(mapped);
-                        }
-                    }
+                if !found_v4.contains(&v) {
+                    found_v4.push(v);
                 }
             }
+            if found_v4.is_empty() {
+                return Err(ResolveError::Failed);
+            }
+            state.dns.put(cache_key, found_v4.clone());
+            found_v4
+        } else {
+            resolve_host_ipv4(state, trimmed, port, cache_key).await?
         }
-        if found_v4.is_empty() {
-            return Err(ResolveError::Failed);
-        }
-        state.dns.put(key, found_v4.clone());
-        found_v4
+    } else {
+        resolve_host_ipv4(state, trimmed, port, cache_key).await?
     };
 
     for v in &ips {
@@ -525,6 +586,46 @@ async fn resolve_safe_ipv4(
         }
     }
     Ok(SocketAddrV4::new(ips[0], port))
+}
+
+async fn resolve_host_ipv4(
+    state: &SharedState,
+    trimmed: &str,
+    port: u16,
+    cache_key: String,
+) -> Result<Vec<Ipv4Addr>, ResolveError> {
+    let addrs = timeout(CONNECT_TIMEOUT, lookup_host((trimmed, port)))
+        .await
+        .map_err(|_| ResolveError::Failed)?
+        .map_err(|_| ResolveError::Failed)?;
+    let mut found_v4: Vec<Ipv4Addr> = Vec::new();
+    for sa in addrs {
+        match sa.ip() {
+            IpAddr::V4(v) => {
+                if state.is_dest_blocked(v) {
+                    return Err(ResolveError::Blocked);
+                }
+                if !found_v4.contains(&v) {
+                    found_v4.push(v);
+                }
+            }
+            IpAddr::V6(v) => {
+                if let Some(mapped) = v.to_ipv4_mapped() {
+                    if state.is_dest_blocked(mapped) {
+                        return Err(ResolveError::Blocked);
+                    }
+                    if !found_v4.contains(&mapped) {
+                        found_v4.push(mapped);
+                    }
+                }
+            }
+        }
+    }
+    if found_v4.is_empty() {
+        return Err(ResolveError::Failed);
+    }
+    state.dns.put(cache_key, found_v4.clone());
+    Ok(found_v4)
 }
 
 async fn connect_bound(bind_ip: Ipv4Addr, target: SocketAddrV4) -> io::Result<TcpStream> {
@@ -600,39 +701,43 @@ async fn handle_socks5(
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 methods read timeout"))??;
 
-    if !methods.contains(&0x02) {
-        let _ = client.write_all(&[0x05, 0xFF]).await;
-        return Ok(());
-    }
-    client.write_all(&[0x05, 0x02]).await?;
-
-    let mut auth_hdr = [0u8; 2];
-    timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut auth_hdr))
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 auth timeout"))??;
-    if auth_hdr[0] != 0x01 {
-        let _ = client.write_all(&[0x01, 0x01]).await;
-        return Ok(());
-    }
-    let mut uname = vec![0u8; auth_hdr[1] as usize];
-    timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut uname))
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 user timeout"))??;
-    let mut plen_buf = [0u8; 1];
-    timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut plen_buf))
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 plen timeout"))??;
-    let mut passwd = vec![0u8; plen_buf[0] as usize];
-    timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut passwd))
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 pass timeout"))??;
-
     let auth = state.current_auth();
-    if !auth.verify_creds(&uname, &passwd) {
-        let _ = client.write_all(&[0x01, 0x01]).await;
-        return Ok(());
+    if auth.no_auth && methods.contains(&0x00) {
+        client.write_all(&[0x05, 0x00]).await?;
+    } else {
+        if !methods.contains(&0x02) {
+            let _ = client.write_all(&[0x05, 0xFF]).await;
+            return Ok(());
+        }
+        client.write_all(&[0x05, 0x02]).await?;
+
+        let mut auth_hdr = [0u8; 2];
+        timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut auth_hdr))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 auth timeout"))??;
+        if auth_hdr[0] != 0x01 {
+            let _ = client.write_all(&[0x01, 0x01]).await;
+            return Ok(());
+        }
+        let mut uname = vec![0u8; auth_hdr[1] as usize];
+        timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut uname))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 user timeout"))??;
+        let mut plen_buf = [0u8; 1];
+        timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut plen_buf))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 plen timeout"))??;
+        let mut passwd = vec![0u8; plen_buf[0] as usize];
+        timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut passwd))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 pass timeout"))??;
+
+        if !auth.no_auth && !auth.verify_creds(&uname, &passwd) {
+            let _ = client.write_all(&[0x01, 0x01]).await;
+            return Ok(());
+        }
+        client.write_all(&[0x01, 0x00]).await?;
     }
-    client.write_all(&[0x01, 0x00]).await?;
 
     let mut req_hdr = [0u8; 4];
     timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut req_hdr))
@@ -688,7 +793,7 @@ async fn handle_socks5(
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "socks5 port timeout"))??;
     let dst_port = u16::from_be_bytes(port_buf);
 
-    let target = match resolve_safe_ipv4(&state, &host_str, dst_port).await {
+    let target = match resolve_safe_ipv4(&state, &backend, &host_str, dst_port).await {
         Ok(sa) => sa,
         Err(ResolveError::Blocked) => {
             let _ = client
@@ -823,7 +928,7 @@ async fn handle_http(
     }
 
     let auth = state.current_auth();
-    if !verify_http_proxy_auth(&headers, &auth) {
+    if !auth.no_auth && !verify_http_proxy_auth(&headers, &auth) {
         write_http_status(
             &mut client,
             "407 Proxy Authentication Required",
@@ -843,7 +948,7 @@ async fn handle_http(
                 return Ok(());
             }
         };
-        let target = match resolve_safe_ipv4(&state, &host, port).await {
+        let target = match resolve_safe_ipv4(&state, &backend, &host, port).await {
             Ok(sa) => sa,
             Err(ResolveError::Blocked) => {
                 write_http_status(&mut client, "403 Forbidden", "").await;
@@ -892,7 +997,7 @@ async fn handle_http(
             return Ok(());
         }
     };
-    let target = match resolve_safe_ipv4(&state, &host, port).await {
+    let target = match resolve_safe_ipv4(&state, &backend, &host, port).await {
         Ok(sa) => sa,
         Err(ResolveError::Blocked) => {
             write_http_status(&mut client, "403 Forbidden", "").await;
@@ -1148,12 +1253,132 @@ fn build_daemon_web_snapshot(
     }
 }
 
+enum StdinControl {
+    Reload,
+    RestartPort(u16),
+    Eof,
+}
+
+fn spawn_stdin_watcher() -> mpsc::UnboundedReceiver<StdinControl> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        let stdin = io::stdin();
+        for line in stdin.lock().lines() {
+            match line {
+                Ok(raw) => {
+                    let cmd = raw.trim();
+                    if cmd.eq_ignore_ascii_case("reload") {
+                        if tx.send(StdinControl::Reload).is_err() {
+                            return;
+                        }
+                    } else if let Some(rest) = cmd.strip_prefix("restart ") {
+                        if let Ok(port) = rest.trim().parse::<u16>() {
+                            if port > 0 && tx.send(StdinControl::RestartPort(port)).is_err() {
+                                return;
+                            }
+                        }
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = tx.send(StdinControl::Eof);
+    });
+    rx
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn apply_daemon_reload(
+    cfg_path: &PathBuf,
+    active: &mut HashMap<u16, ActiveListener>,
+    current_listen_host: &mut Ipv4Addr,
+    current_web_addr: &mut Option<SocketAddr>,
+    web_handle: &mut Option<WebHandle>,
+    web_snap: &Arc<tokio::sync::RwLock<DaemonWebSnapshot>>,
+    web_auth: &Arc<tokio::sync::RwLock<AuthPolicy>>,
+    state: &Arc<SharedState>,
+) {
+    match load_config(cfg_path) {
+        Ok(next) => {
+            let new_max = next.max_conns;
+            *web_auth.write().await = next.auth.clone();
+            state.update_policy(next.auth, new_max);
+            state.set_tunnel_dns(next.tunnel_dns);
+            *current_listen_host = next.listen_host;
+            let (a, k, r) =
+                reconcile_listeners(active, *current_listen_host, &next.listeners, state).await;
+            if next.web_listen != *current_web_addr {
+                if let Some(h) = web_handle.take() {
+                    h.shutdown().await;
+                }
+                *current_web_addr = next.web_listen;
+                if let Some(addr) = *current_web_addr {
+                    match spawn_daemon_web(addr, Arc::clone(web_snap), Arc::clone(web_auth), None)
+                        .await
+                    {
+                        Ok(h) => {
+                            eprintln!("wiremux serve: Web UI listening on http://{}", h.local_addr);
+                            *web_handle = Some(h);
+                        }
+                        Err(e) => eprintln!("wiremux serve: failed starting Web UI: {e}"),
+                    }
+                }
+            }
+            if web_handle.is_some() {
+                *web_snap.write().await = build_daemon_web_snapshot(
+                    active,
+                    *current_listen_host,
+                    state.active_conns.load(Ordering::Relaxed),
+                );
+            }
+            eprintln!(
+                "wiremux serve: reloaded (added={a}, kept={k}, removed={r}, max_conns={new_max})"
+            );
+        }
+        Err(err) => {
+            eprintln!("wiremux serve: reload ignored due to config error: {err}");
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn restart_single_port(
+    cfg_path: &PathBuf,
+    port: u16,
+    active: &mut HashMap<u16, ActiveListener>,
+    current_listen_host: &mut Ipv4Addr,
+    current_web_addr: &mut Option<SocketAddr>,
+    web_handle: &mut Option<WebHandle>,
+    web_snap: &Arc<tokio::sync::RwLock<DaemonWebSnapshot>>,
+    web_auth: &Arc<tokio::sync::RwLock<AuthPolicy>>,
+    state: &Arc<SharedState>,
+) {
+    if let Some(entry) = active.remove(&port) {
+        let _ = entry.stop_tx.send(());
+        let _ = entry.task.await;
+        if let PortBackend::Userspace(tunn) = entry.backend {
+            tunn.shutdown();
+        }
+    }
+    apply_daemon_reload(
+        cfg_path,
+        active,
+        current_listen_host,
+        current_web_addr,
+        web_handle,
+        web_snap,
+        web_auth,
+        state,
+    )
+    .await;
+}
+
 async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
     let initial = load_config(&cfg_path)?;
     let web_auth = Arc::new(tokio::sync::RwLock::new(initial.auth.clone()));
     let state = Arc::new(SharedState::new(initial.auth, initial.max_conns));
+    state.set_tunnel_dns(initial.tunnel_dns);
     let mut active: HashMap<u16, ActiveListener> = HashMap::new();
-    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut current_listen_host = initial.listen_host;
     let (added, _, _) =
         reconcile_listeners(&mut active, current_listen_host, &initial.listeners, &state).await;
@@ -1167,7 +1392,6 @@ async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
         current_listen_host,
         state.active_conns.load(Ordering::Relaxed),
     )));
-    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut current_web_addr = initial.web_listen;
     let mut web_handle: Option<WebHandle> = None;
     if let Some(addr) = current_web_addr {
@@ -1179,6 +1403,12 @@ async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
             Err(e) => eprintln!("wiremux serve: failed starting Web UI: {e}"),
         }
     }
+
+    let mut stdin_rx = if initial.watch_stdin {
+        Some(spawn_stdin_watcher())
+    } else {
+        None
+    };
 
     #[cfg(unix)]
     {
@@ -1201,40 +1431,50 @@ async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
                     }
                 }
                 _ = sighup.recv() => {
-                    match load_config(&cfg_path) {
-                        Ok(next) => {
-                            let new_max = next.max_conns;
-                            *web_auth.write().await = next.auth.clone();
-                            state.update_policy(next.auth, new_max);
-                            current_listen_host = next.listen_host;
-                            let (a, k, r) = reconcile_listeners(&mut active, current_listen_host, &next.listeners, &state).await;
-                            if next.web_listen != current_web_addr {
-                                if let Some(h) = web_handle.take() {
-                                    h.shutdown().await;
-                                }
-                                current_web_addr = next.web_listen;
-                                if let Some(addr) = current_web_addr {
-                                    match spawn_daemon_web(addr, Arc::clone(&web_snap), Arc::clone(&web_auth), None).await {
-                                        Ok(h) => {
-                                            eprintln!("wiremux serve: Web UI listening on http://{}", h.local_addr);
-                                            web_handle = Some(h);
-                                        }
-                                        Err(e) => eprintln!("wiremux serve: failed starting Web UI: {e}"),
-                                    }
-                                }
-                            }
-                            if web_handle.is_some() {
-                                *web_snap.write().await = build_daemon_web_snapshot(
-                                    &active,
-                                    current_listen_host,
-                                    state.active_conns.load(Ordering::Relaxed),
-                                );
-                            }
-                            eprintln!("wiremux serve: reloaded (added={a}, kept={k}, removed={r}, max_conns={new_max})");
+                    apply_daemon_reload(
+                        &cfg_path,
+                        &mut active,
+                        &mut current_listen_host,
+                        &mut current_web_addr,
+                        &mut web_handle,
+                        &web_snap,
+                        &web_auth,
+                        &state,
+                    ).await;
+                }
+                Some(ev) = async {
+                    match stdin_rx.as_mut() {
+                        Some(rx) => rx.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    match ev {
+                        StdinControl::Reload => {
+                            apply_daemon_reload(
+                                &cfg_path,
+                                &mut active,
+                                &mut current_listen_host,
+                                &mut current_web_addr,
+                                &mut web_handle,
+                                &web_snap,
+                                &web_auth,
+                                &state,
+                            ).await;
                         }
-                        Err(err) => {
-                            eprintln!("wiremux serve: reload ignored due to config error: {err}");
+                        StdinControl::RestartPort(port) => {
+                            restart_single_port(
+                                &cfg_path,
+                                port,
+                                &mut active,
+                                &mut current_listen_host,
+                                &mut current_web_addr,
+                                &mut web_handle,
+                                &web_snap,
+                                &web_auth,
+                                &state,
+                            ).await;
                         }
+                        StdinControl::Eof => break,
                     }
                 }
                 _ = sigterm.recv() => break,
@@ -1245,7 +1485,46 @@ async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
 
     #[cfg(not(unix))]
     {
-        let _ = tokio::signal::ctrl_c().await;
+        loop {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => break,
+                Some(ev) = async {
+                    match stdin_rx.as_mut() {
+                        Some(rx) => rx.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    match ev {
+                        StdinControl::Reload => {
+                            apply_daemon_reload(
+                                &cfg_path,
+                                &mut active,
+                                &mut current_listen_host,
+                                &mut current_web_addr,
+                                &mut web_handle,
+                                &web_snap,
+                                &web_auth,
+                                &state,
+                            ).await;
+                        }
+                        StdinControl::RestartPort(port) => {
+                            restart_single_port(
+                                &cfg_path,
+                                port,
+                                &mut active,
+                                &mut current_listen_host,
+                                &mut current_web_addr,
+                                &mut web_handle,
+                                &web_snap,
+                                &web_auth,
+                                &state,
+                            ).await;
+                        }
+                        StdinControl::Eof => break,
+                    }
+                }
+            }
+        }
     }
 
     if let Some(h) = web_handle {
@@ -1313,6 +1592,7 @@ impl EmbeddedRuntime {
                 user: user.as_bytes().to_vec(),
                 pass: pass.as_bytes().to_vec(),
                 allow_ips: parsed_cidrs,
+                no_auth: false,
             },
             max_conns,
         ));
@@ -1472,6 +1752,7 @@ mod tests {
                 user: b"u1".to_vec(),
                 pass: b"p1".to_vec(),
                 allow_ips: vec![],
+                no_auth: false,
             },
             100,
         ));
@@ -1519,6 +1800,7 @@ mod tests {
                 user: b"u1".to_vec(),
                 pass: b"p1".to_vec(),
                 allow_ips: vec![],
+                no_auth: false,
             },
             100,
         );
@@ -1607,6 +1889,7 @@ mod tests {
                 user: b"u".to_vec(),
                 pass: b"p".to_vec(),
                 allow_ips: vec![],
+                no_auth: false,
             },
             64,
         ));
@@ -1649,6 +1932,7 @@ mod tests {
                 user: b"u".to_vec(),
                 pass: b"p".to_vec(),
                 allow_ips: vec![],
+                no_auth: false,
             },
             1,
         );
@@ -1661,6 +1945,7 @@ mod tests {
                 user: b"u".to_vec(),
                 pass: b"p".to_vec(),
                 allow_ips: vec![],
+                no_auth: false,
             },
             2,
         );
@@ -1670,5 +1955,99 @@ mod tests {
         drop(g1);
         drop(g2);
         assert_eq!(st.active_conns.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn test_daemon_config_supports_embedded_sidecar_directives() {
+        let cfg = DaemonConfig::parse(
+            "listen_host 127.0.0.1\nno_auth true\ntunnel_dns true\nwatch_stdin true\nmax_conns 2000\n",
+        )
+        .unwrap();
+        assert!(cfg.auth.no_auth);
+        assert!(cfg.tunnel_dns);
+        assert!(cfg.watch_stdin);
+        assert_eq!(cfg.listen_host, Ipv4Addr::LOCALHOST);
+        assert_eq!(cfg.max_conns, 2000);
+
+        // Web UI still requires explicit user/pass even if no_auth is true.
+        assert!(DaemonConfig::parse(
+            "listen_host 127.0.0.1\nno_auth true\nweb_listen 127.0.0.1:18080\n"
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn test_no_auth_mode_accepts_http_and_socks5_without_credentials() {
+        let echo = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let echo_port = echo.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = echo.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 128];
+                    if let Ok(n) = s.read(&mut buf).await {
+                        let _ = s.write_all(&buf[..n]).await;
+                    }
+                });
+            }
+        });
+
+        let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_port = proxy.local_addr().unwrap().port();
+        let mut st = SharedState::new(
+            AuthPolicy {
+                user: Vec::new(),
+                pass: Vec::new(),
+                allow_ips: vec![],
+                no_auth: true,
+            },
+            32,
+        );
+        st.allow_private_destinations = true;
+        let st = Arc::new(st);
+        let st_clone = Arc::clone(&st);
+        tokio::spawn(async move {
+            while let Ok((s, peer)) = proxy.accept().await {
+                tokio::spawn(handle_client(
+                    s,
+                    peer,
+                    PortBackend::Kernel(Ipv4Addr::LOCALHOST),
+                    Arc::clone(&st_clone),
+                ));
+            }
+        });
+
+        let mut c_http = TcpStream::connect(("127.0.0.1", proxy_port)).await.unwrap();
+        c_http
+            .write_all(
+                format!(
+                    "CONNECT 127.0.0.1:{echo_port} HTTP/1.1\r\nHost: 127.0.0.1:{echo_port}\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let mut r_http = [0u8; 128];
+        let n_http = c_http.read(&mut r_http).await.unwrap();
+        assert!(String::from_utf8_lossy(&r_http[..n_http]).starts_with("HTTP/1.1 200"));
+        c_http.write_all(b"ok-noauth-http").await.unwrap();
+        let n_echo = c_http.read(&mut r_http).await.unwrap();
+        assert_eq!(&r_http[..n_echo], b"ok-noauth-http");
+
+        let mut c_s5 = TcpStream::connect(("127.0.0.1", proxy_port)).await.unwrap();
+        c_s5.write_all(&[0x05, 0x01, 0x00]).await.unwrap();
+        let mut m5 = [0u8; 2];
+        c_s5.read_exact(&mut m5).await.unwrap();
+        assert_eq!(m5, [0x05, 0x00]);
+        let pb = echo_port.to_be_bytes();
+        c_s5.write_all(&[0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, pb[0], pb[1]])
+            .await
+            .unwrap();
+        let mut rep = [0u8; 10];
+        c_s5.read_exact(&mut rep).await.unwrap();
+        assert_eq!(rep[1], 0x00);
+        c_s5.write_all(b"ok-noauth-s5").await.unwrap();
+        let mut r5 = [0u8; 32];
+        let n5 = c_s5.read(&mut r5).await.unwrap();
+        assert_eq!(&r5[..n5], b"ok-noauth-s5");
     }
 }

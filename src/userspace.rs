@@ -5,8 +5,9 @@
 //! across macOS, Windows, and Linux (including Docker, OpenVZ, and LXC).
 
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
 use std::io;
-use std::net::{SocketAddr, SocketAddrV4};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -18,11 +19,12 @@ use boringtun::x25519::{PublicKey, StaticSecret};
 use smoltcp::iface::{Config as IfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use smoltcp::socket::tcp::{self, State as TcpState};
+use smoltcp::socket::udp;
 use smoltcp::time::Instant as SmolInstant;
-use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address};
+use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{lookup_host, UdpSocket};
-use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::sync::{mpsc, oneshot, AcquireError, Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::time;
 
 use crate::config::{decode_base64, ParsedConf};
@@ -31,7 +33,11 @@ const TCP_RX_BUF: usize = 64 * 1024;
 const TCP_TX_BUF: usize = 64 * 1024;
 const MAX_WG_PACKET: usize = 2048;
 const STREAM_CHAN_CAP: usize = 32;
+const STREAM_TX_CHAN_CAP: usize = 32;
 const CONNECT_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
+const DNS_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
+const DNS_RETRY_AFTER: Duration = Duration::from_millis(1200);
+const DEFAULT_TUNNEL_DNS: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
 
 #[derive(Default)]
 pub struct TunnelStats {
@@ -127,6 +133,10 @@ enum StreamCommand {
         target: SocketAddrV4,
         reply: oneshot::Sender<io::Result<UserspaceStream>>,
     },
+    ResolveDns {
+        host: String,
+        reply: oneshot::Sender<io::Result<Vec<Ipv4Addr>>>,
+    },
     Write {
         handle: SocketHandle,
         data: Vec<u8>,
@@ -139,20 +149,32 @@ enum StreamCommand {
     },
 }
 
+struct PendingDnsQuery {
+    packet: Vec<u8>,
+    reply: oneshot::Sender<io::Result<Vec<Ipv4Addr>>>,
+    created_at: StdInstant,
+    retried: bool,
+}
+
 struct ActiveTcpConn {
     connect_reply: Option<oneshot::Sender<io::Result<UserspaceStream>>>,
     to_client: Option<mpsc::Sender<Vec<u8>>>,
-    pending_tx: VecDeque<u8>,
+    tx_sem: Arc<Semaphore>,
+    pending_tx: VecDeque<(Vec<u8>, usize)>,
     client_shutdown: bool,
     peer_eof_sent: bool,
     created_at: StdInstant,
 }
+
+type PermitFut = Pin<Box<dyn Future<Output = Result<OwnedSemaphorePermit, AcquireError>> + Send>>;
 
 /// Async TCP stream running inside an isolated `smoltcp` + `boringtun` userspace tunnel.
 pub struct UserspaceStream {
     handle: SocketHandle,
     cmd_tx: mpsc::UnboundedSender<StreamCommand>,
     from_tunnel: mpsc::Receiver<Vec<u8>>,
+    tx_sem: Arc<Semaphore>,
+    tx_wait: Option<PermitFut>,
     read_buf: Vec<u8>,
     read_pos: usize,
     eof: bool,
@@ -212,8 +234,8 @@ impl AsyncRead for UserspaceStream {
 
 impl AsyncWrite for UserspaceStream {
     fn poll_write(
-        self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         if self.write_closed {
@@ -225,14 +247,60 @@ impl AsyncWrite for UserspaceStream {
         if buf.is_empty() {
             return Poll::Ready(Ok(0));
         }
+        // Enforce bounded in-flight upload queue (32 x 16 KiB = 512 KiB) per TCP stream.
+        if let Some(wait) = self.tx_wait.as_mut() {
+            match wait.as_mut().poll(cx) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(Ok(permit)) => {
+                    permit.forget();
+                    self.tx_wait = None;
+                }
+                Poll::Ready(Err(_)) => {
+                    self.tx_wait = None;
+                    return Poll::Ready(Err(io::Error::new(
+                        io::ErrorKind::BrokenPipe,
+                        "tunnel closed",
+                    )));
+                }
+            }
+        } else {
+            let acquired = self.tx_sem.try_acquire().map(|p| p.forget());
+            match acquired {
+                Ok(()) => {}
+                Err(tokio::sync::TryAcquireError::NoPermits) => {
+                    let mut fut: PermitFut = Box::pin(Arc::clone(&self.tx_sem).acquire_owned());
+                    match fut.as_mut().poll(cx) {
+                        Poll::Pending => {
+                            self.tx_wait = Some(fut);
+                            return Poll::Pending;
+                        }
+                        Poll::Ready(Ok(permit)) => permit.forget(),
+                        Poll::Ready(Err(_)) => {
+                            return Poll::Ready(Err(io::Error::new(
+                                io::ErrorKind::BrokenPipe,
+                                "tunnel closed",
+                            )));
+                        }
+                    }
+                }
+                Err(tokio::sync::TryAcquireError::Closed) => {
+                    return Poll::Ready(Err(io::Error::new(
+                        io::ErrorKind::BrokenPipe,
+                        "tunnel closed",
+                    )));
+                }
+            }
+        }
         let n = buf.len().min(16 * 1024);
-        // shortcut: unbounded cmd channel lacks write backpressure on huge uploads; upgrade to bounded channel with async poll waker if multi-GB uploads matter.
         self.cmd_tx
             .send(StreamCommand::Write {
                 handle: self.handle,
                 data: buf[..n].to_vec(),
             })
-            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "tunnel closed"))?;
+            .map_err(|_| {
+                self.tx_sem.add_permits(1);
+                io::Error::new(io::ErrorKind::BrokenPipe, "tunnel closed")
+            })?;
         Poll::Ready(Ok(n))
     }
 
@@ -332,6 +400,20 @@ impl UserspaceTunnel {
             .map_err(|_| io::Error::new(io::ErrorKind::ConnectionReset, "tunnel actor dropped"))?
     }
 
+    pub async fn resolve_ipv4(&self, host: &str) -> io::Result<Vec<Ipv4Addr>> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd_tx
+            .send(StreamCommand::ResolveDns {
+                host: host.to_string(),
+                reply: tx,
+            })
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "userspace tunnel stopped"))?;
+        time::timeout(DNS_WAIT_TIMEOUT, rx)
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "tunnel DNS timeout"))?
+            .map_err(|_| io::Error::new(io::ErrorKind::ConnectionReset, "tunnel actor dropped"))?
+    }
+
     pub fn stats(&self) -> TunnelStatsSnapshot {
         self.stats.snapshot()
     }
@@ -345,6 +427,109 @@ impl Drop for UserspaceTunnel {
     fn drop(&mut self) {
         self.stop.notify_one();
     }
+}
+
+fn encode_dns_a_query(tx_id: u16, host: &str) -> io::Result<Vec<u8>> {
+    let trimmed = host.trim().trim_end_matches('.');
+    if trimmed.is_empty() || trimmed.len() > 253 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid DNS hostname",
+        ));
+    }
+    let mut pkt = Vec::with_capacity(trimmed.len() + 18);
+    pkt.extend_from_slice(&tx_id.to_be_bytes());
+    pkt.extend_from_slice(&[0x01, 0x00]); // RD=1 standard query
+    pkt.extend_from_slice(&1u16.to_be_bytes()); // QDCOUNT=1
+    pkt.extend_from_slice(&[0, 0, 0, 0, 0, 0]); // AN/NS/AR=0
+    for label in trimmed.split('.') {
+        if label.is_empty() || label.len() > 63 || !label.is_ascii() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid DNS label",
+            ));
+        }
+        pkt.push(label.len() as u8);
+        pkt.extend_from_slice(label.as_bytes());
+    }
+    pkt.push(0);
+    pkt.extend_from_slice(&1u16.to_be_bytes()); // QTYPE=A
+    pkt.extend_from_slice(&1u16.to_be_bytes()); // QCLASS=IN
+    Ok(pkt)
+}
+
+fn skip_dns_name(pkt: &[u8], mut offset: usize) -> Option<usize> {
+    let mut steps = 0usize;
+    loop {
+        if offset >= pkt.len() || steps > 128 {
+            return None;
+        }
+        let len = pkt[offset];
+        if len == 0 {
+            return Some(offset + 1);
+        }
+        if (len & 0xC0) == 0xC0 {
+            if offset + 1 >= pkt.len() {
+                return None;
+            }
+            return Some(offset + 2);
+        }
+        if (len & 0xC0) != 0 {
+            return None;
+        }
+        offset += 1 + (len as usize);
+        steps += 1;
+    }
+}
+
+fn decode_dns_a_response(expected_tx_id: u16, pkt: &[u8]) -> Option<Vec<Ipv4Addr>> {
+    if pkt.len() < 12 {
+        return None;
+    }
+    let tx_id = u16::from_be_bytes([pkt[0], pkt[1]]);
+    if tx_id != expected_tx_id {
+        return None;
+    }
+    let flags = u16::from_be_bytes([pkt[2], pkt[3]]);
+    if (flags & 0x8000) == 0 {
+        return None; // Not a response
+    }
+    let rcode = flags & 0x000F;
+    if rcode != 0 {
+        return Some(Vec::new());
+    }
+    let qdcount = u16::from_be_bytes([pkt[4], pkt[5]]) as usize;
+    let ancount = u16::from_be_bytes([pkt[6], pkt[7]]) as usize;
+    let mut off = 12usize;
+    for _ in 0..qdcount {
+        off = skip_dns_name(pkt, off)?;
+        if off + 4 > pkt.len() {
+            return None;
+        }
+        off += 4;
+    }
+    let mut ips = Vec::new();
+    for _ in 0..ancount {
+        off = skip_dns_name(pkt, off)?;
+        if off + 10 > pkt.len() {
+            return None;
+        }
+        let rtype = u16::from_be_bytes([pkt[off], pkt[off + 1]]);
+        let rclass = u16::from_be_bytes([pkt[off + 2], pkt[off + 3]]);
+        let rdlen = u16::from_be_bytes([pkt[off + 8], pkt[off + 9]]) as usize;
+        off += 10;
+        if off + rdlen > pkt.len() {
+            return None;
+        }
+        if rtype == 1 && rclass == 1 && rdlen == 4 {
+            let ip = Ipv4Addr::new(pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]);
+            if !ips.contains(&ip) {
+                ips.push(ip);
+            }
+        }
+        off += rdlen;
+    }
+    Some(ips)
 }
 
 fn smol_now(epoch: StdInstant) -> SmolInstant {
@@ -439,6 +624,18 @@ async fn run_tunnel_actor(
         .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1));
 
     let mut sockets = SocketSet::new(Vec::new());
+    let dns_rx = udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 32], vec![0u8; 16 * 1024]);
+    let dns_tx = udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 32], vec![0u8; 16 * 1024]);
+    let mut dns_sock = udp::Socket::new(dns_rx, dns_tx);
+    let _ = dns_sock.bind(53000u16);
+    let dns_handle = sockets.add(dns_sock);
+    let dns_server = conf.dns_ipv4.unwrap_or(DEFAULT_TUNNEL_DNS);
+    let [da, db, dc, dd] = dns_server.octets();
+    let dns_endpoint = IpEndpoint::new(IpAddress::v4(da, db, dc, dd), 53);
+    let mut pending_dns: HashMap<u16, PendingDnsQuery> = HashMap::new();
+    let mut next_dns_id: u16 = 0x1337;
+    let mut dns_buf = [0u8; 2048];
+
     let mut conns: HashMap<SocketHandle, ActiveTcpConn> = HashMap::new();
     let mut next_ephem_port: u16 = 49152;
     let mut udp_rx_buf = [0u8; MAX_WG_PACKET];
@@ -466,10 +663,59 @@ async fn run_tunnel_actor(
             }
         }
 
-        // 2. Service all active TCP sockets (handshake completion, RX -> client, pending TX -> smoltcp, cleanup)
-        let mut to_remove: Vec<SocketHandle> = Vec::new();
+        // 2. Service in-tunnel UDP DNS replies, retries, and timeouts
         let mut needs_repoll = false;
         let mut backpressured = false;
+        {
+            let ds = sockets.get_mut::<udp::Socket>(dns_handle);
+            while ds.can_recv() {
+                match ds.recv_slice(&mut dns_buf) {
+                    Ok((len, _meta)) if len >= 12 => {
+                        let tx_id = u16::from_be_bytes([dns_buf[0], dns_buf[1]]);
+                        if let Some(ips) = decode_dns_a_response(tx_id, &dns_buf[..len]) {
+                            if let Some(pending) = pending_dns.remove(&tx_id) {
+                                let res = if ips.is_empty() {
+                                    Err(io::Error::new(
+                                        io::ErrorKind::AddrNotAvailable,
+                                        "tunnel DNS returned no A records",
+                                    ))
+                                } else {
+                                    Ok(ips)
+                                };
+                                let _ = pending.reply.send(res);
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+            let mut expired_dns: Vec<u16> = Vec::new();
+            for (&tx_id, pending) in pending_dns.iter_mut() {
+                let elapsed = pending.created_at.elapsed();
+                if elapsed >= DNS_WAIT_TIMEOUT {
+                    expired_dns.push(tx_id);
+                } else if !pending.retried
+                    && elapsed >= DNS_RETRY_AFTER
+                    && ds.can_send()
+                    && ds.send_slice(&pending.packet, dns_endpoint).is_ok()
+                {
+                    pending.retried = true;
+                    needs_repoll = true;
+                }
+            }
+            for tx_id in expired_dns {
+                if let Some(pending) = pending_dns.remove(&tx_id) {
+                    let _ = pending.reply.send(Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "tunnel DNS timeout",
+                    )));
+                }
+            }
+        }
+
+        // 3. Service all active TCP sockets (handshake completion, RX -> client, pending TX -> smoltcp, cleanup)
+        let mut to_remove: Vec<SocketHandle> = Vec::new();
 
         for (&handle, conn) in conns.iter_mut() {
             let sock = sockets.get_mut::<tcp::Socket>(handle);
@@ -484,12 +730,15 @@ async fn run_tunnel_actor(
                             handle,
                             cmd_tx: cmd_tx_self.clone(),
                             from_tunnel: rx,
+                            tx_sem: Arc::clone(&conn.tx_sem),
+                            tx_wait: None,
                             read_buf: Vec::new(),
                             read_pos: 0,
                             eof: false,
                             write_closed: false,
                         };
                         if reply.send(Ok(stream)).is_err() {
+                            conn.tx_sem.close();
                             sock.abort();
                             to_remove.push(handle);
                             continue;
@@ -504,33 +753,29 @@ async fn run_tunnel_actor(
                             "remote peer refused or timed out",
                         )));
                     }
+                    conn.tx_sem.close();
                     sock.abort();
                     to_remove.push(handle);
                     continue;
                 }
             }
 
-            // Pump queued client writes into smoltcp TX ring
-            if !conn.pending_tx.is_empty() && sock.can_send() {
-                let (s1, _) = conn.pending_tx.as_slices();
-                if !s1.is_empty() {
-                    if let Ok(sent) = sock.send_slice(s1) {
-                        if sent > 0 {
-                            conn.pending_tx.drain(..sent);
-                            needs_repoll = true;
+            // Pump queued client writes into smoltcp TX ring and release backpressure permits per drained chunk
+            while sock.can_send() {
+                let Some((chunk, off)) = conn.pending_tx.front_mut() else {
+                    break;
+                };
+                match sock.send_slice(&chunk[*off..]) {
+                    Ok(0) => break,
+                    Ok(sent) => {
+                        *off += sent;
+                        needs_repoll = true;
+                        if *off >= chunk.len() {
+                            conn.pending_tx.pop_front();
+                            conn.tx_sem.add_permits(1);
                         }
                     }
-                }
-                if !conn.pending_tx.is_empty() && sock.can_send() {
-                    let (s1, _) = conn.pending_tx.as_slices();
-                    if !s1.is_empty() {
-                        if let Ok(sent) = sock.send_slice(s1) {
-                            if sent > 0 {
-                                conn.pending_tx.drain(..sent);
-                                needs_repoll = true;
-                            }
-                        }
-                    }
+                    Err(_) => break,
                 }
             }
 
@@ -575,7 +820,9 @@ async fn run_tunnel_actor(
         }
 
         for h in to_remove {
-            conns.remove(&h);
+            if let Some(conn) = conns.remove(&h) {
+                conn.tx_sem.close();
+            }
             sockets.remove(h);
         }
 
@@ -670,6 +917,7 @@ async fn run_tunnel_actor(
                                 conns.insert(handle, ActiveTcpConn {
                                     connect_reply: Some(reply),
                                     to_client: None,
+                                    tx_sem: Arc::new(Semaphore::new(STREAM_TX_CHAN_CAP)),
                                     pending_tx: VecDeque::new(),
                                     client_shutdown: false,
                                     peer_eof_sent: false,
@@ -677,9 +925,42 @@ async fn run_tunnel_actor(
                                 });
                             }
                         }
+                        Some(StreamCommand::ResolveDns { host, reply }) => {
+                            let mut tx_id = next_dns_id;
+                            for _ in 0..64 {
+                                tx_id = tx_id.wrapping_add(1).max(1);
+                                if !pending_dns.contains_key(&tx_id) {
+                                    break;
+                                }
+                            }
+                            next_dns_id = tx_id;
+                            match encode_dns_a_query(tx_id, &host) {
+                                Ok(packet) => {
+                                    let ds = sockets.get_mut::<udp::Socket>(dns_handle);
+                                    if ds.send_slice(&packet, dns_endpoint).is_ok() {
+                                        pending_dns.insert(
+                                            tx_id,
+                                            PendingDnsQuery {
+                                                packet,
+                                                reply,
+                                                created_at: StdInstant::now(),
+                                                retried: false,
+                                            },
+                                        );
+                                    } else {
+                                        let _ = reply.send(Err(io::Error::other(
+                                            "tunnel DNS socket queue full",
+                                        )));
+                                    }
+                                }
+                                Err(err) => {
+                                    let _ = reply.send(Err(err));
+                                }
+                            }
+                        }
                         Some(StreamCommand::Write { handle, data }) => {
                             if let Some(conn) = conns.get_mut(&handle) {
-                                conn.pending_tx.extend(data);
+                                conn.pending_tx.push_back((data, 0));
                             }
                         }
                         Some(StreamCommand::Shutdown { handle }) => {
@@ -690,6 +971,7 @@ async fn run_tunnel_actor(
                         Some(StreamCommand::DropStream { handle }) => {
                             if let Some(mut conn) = conns.remove(&handle) {
                                 conn.to_client = None;
+                                conn.tx_sem.close();
                                 if sockets.iter().any(|(h, _)| h == handle) {
                                     let sock = sockets.get_mut::<tcp::Socket>(handle);
                                     sock.close();
@@ -705,5 +987,90 @@ async fn run_tunnel_actor(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+
+    #[test]
+    fn dns_encode_and_decode_a_records_with_cname_and_compression() {
+        let q = encode_dns_a_query(0x4242, "muse.ai").unwrap();
+        assert_eq!(&q[0..2], &[0x42, 0x42]);
+        assert!(q.ends_with(&[0x00, 0x00, 0x01, 0x00, 0x01]));
+
+        // Build response with 1 question (muse.ai), 1 CNAME answer, and 2 A answers using pointers.
+        let mut resp = Vec::new();
+        resp.extend_from_slice(&0x4242u16.to_be_bytes());
+        resp.extend_from_slice(&0x8180u16.to_be_bytes()); // QR=1, RD=1, RA=1, NOERROR
+        resp.extend_from_slice(&1u16.to_be_bytes()); // QDCOUNT=1
+        resp.extend_from_slice(&3u16.to_be_bytes()); // ANCOUNT=3
+        resp.extend_from_slice(&[0, 0, 0, 0]);
+        // Question at offset 12: muse.ai
+        resp.extend_from_slice(&[4, b'm', b'u', b's', b'e', 2, b'a', b'i', 0]);
+        resp.extend_from_slice(&[0, 1, 0, 1]);
+        // Answer 1: pointer to offset 12, CNAME (type 5) -> edge.muse.ai
+        resp.extend_from_slice(&[0xC0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 7]);
+        resp.extend_from_slice(&[4, b'e', b'd', b'g', b'e', 0xC0, 12]);
+        // Answer 2: pointer, A (type 1) -> 104.18.1.2
+        resp.extend_from_slice(&[0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 104, 18, 1, 2]);
+        // Answer 3: pointer, A (type 1) -> 104.18.1.3
+        resp.extend_from_slice(&[0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 104, 18, 1, 3]);
+
+        let ips = decode_dns_a_response(0x4242, &resp).unwrap();
+        assert_eq!(
+            ips,
+            vec![Ipv4Addr::new(104, 18, 1, 2), Ipv4Addr::new(104, 18, 1, 3)]
+        );
+        assert!(decode_dns_a_response(0x9999, &resp).is_none());
+    }
+
+    #[tokio::test]
+    async fn userspace_stream_tx_backpressure_blocks_and_wakes() {
+        let mut sockets = SocketSet::new(Vec::new());
+        let sock = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0u8; 64]),
+            tcp::SocketBuffer::new(vec![0u8; 64]),
+        );
+        let handle = sockets.add(sock);
+        let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel();
+        let (_rx_tx, from_tunnel) = mpsc::channel(4);
+        let tx_sem = Arc::new(Semaphore::new(2));
+        let mut stream = UserspaceStream {
+            handle,
+            cmd_tx,
+            from_tunnel,
+            tx_sem: Arc::clone(&tx_sem),
+            tx_wait: None,
+            read_buf: Vec::new(),
+            read_pos: 0,
+            eof: false,
+            write_closed: false,
+        };
+
+        // First 2 writes consume both permits immediately.
+        assert_eq!(stream.write(b"aaa").await.unwrap(), 3);
+        assert_eq!(stream.write(b"bbb").await.unwrap(), 3);
+        assert_eq!(tx_sem.available_permits(), 0);
+
+        // Third write blocks until actor releases 1 permit.
+        let sem_rel = Arc::clone(&tx_sem);
+        let releaser = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            sem_rel.add_permits(1);
+        });
+        assert_eq!(stream.write(b"ccc").await.unwrap(), 3);
+        releaser.await.unwrap();
+
+        // Drain emitted commands and confirm 3 writes arrived.
+        let mut writes = 0usize;
+        while let Ok(cmd) = cmd_rx.try_recv() {
+            if matches!(cmd, StreamCommand::Write { .. }) {
+                writes += 1;
+            }
+        }
+        assert_eq!(writes, 3);
     }
 }
