@@ -6,19 +6,58 @@
 <title>WireMux Dashboard</title>
 <style>
   :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --panel-2: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --row-sep: #eef2f6;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-2: #2563eb;
+    --accent-hover: #1d4ed8;
+    --ok: #10b981;
+    --ok-text: #065f46;
+    --ok-bg: #ecfdf5;
+    --ok-border: #a7f3d0;
+    --warn: #f59e0b;
+    --danger: #dc2626;
+    --danger-text: #b91c1c;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+    --btn-hover: #f1f5f9;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.04);
+    --toast-bg: #0f172a;
+    --toast-text: #ffffff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  html[data-theme="dark"] {
     --bg: #0b101b;
     --panel: #111827;
     --panel-2: #172033;
     --border: #243047;
+    --border-strong: #36496b;
+    --row-sep: #1d273b;
     --text: #e5edf8;
     --muted: #8ea0bc;
     --accent: #38bdf8;
     --accent-2: #2563eb;
+    --accent-hover: #1d4ed8;
     --ok: #22c55e;
+    --ok-text: #86efac;
+    --ok-bg: rgba(34,197,94,.12);
+    --ok-border: rgba(34,197,94,.35);
     --warn: #f59e0b;
     --danger: #ef4444;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    --danger-text: #fca5a5;
+    --danger-bg: rgba(239,68,68,.14);
+    --danger-border: rgba(239,68,68,.4);
+    --btn-hover: #1f2b42;
+    --shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    --toast-bg: #1e293b;
+    --toast-text: #ffffff;
   }
   * { box-sizing: border-box; }
   body {
@@ -28,6 +67,7 @@
     font-family: var(--sans);
     font-size: 14px;
     line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
   header {
     display: flex;
@@ -51,13 +91,14 @@
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
     display: grid;
     place-items: center;
     font-weight: 800;
     font-size: 14px;
     color: #fff;
     letter-spacing: -0.5px;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
   }
   .brand h1 {
     margin: 0;
@@ -77,15 +118,15 @@
     border: 1px solid var(--border);
     color: var(--muted);
   }
-  .pill.ok { color: #86efac; border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.12); }
-  .pill.stopped { color: #fca5a5; border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.12); }
+  .pill.ok { color: var(--ok-text); border-color: var(--ok-border); background: var(--ok-bg); }
+  .pill.stopped { color: var(--danger-text); border-color: var(--danger-border); background: var(--danger-bg); }
   .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--muted);
   }
-  .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,.65); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 6px rgba(16,185,129,.45); }
   .dot.warn { background: var(--warn); }
   .dot.err { background: var(--danger); }
   .actions {
@@ -97,7 +138,7 @@
   button {
     appearance: none;
     border: 1px solid var(--border);
-    background: var(--panel-2);
+    background: var(--panel);
     color: var(--text);
     padding: 7px 13px;
     border-radius: 8px;
@@ -106,12 +147,12 @@
     cursor: pointer;
     transition: background .15s, border-color .15s, opacity .15s;
   }
-  button:hover:not(:disabled) { background: #1f2b42; border-color: #36496b; }
+  button:hover:not(:disabled) { background: var(--btn-hover); border-color: var(--border-strong); }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button.primary { background: var(--accent-2); border-color: #3b82f6; color: #fff; }
-  button.primary:hover:not(:disabled) { background: #1d4ed8; }
-  button.danger { background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.4); color: #fca5a5; }
-  button.danger:hover:not(:disabled) { background: rgba(239,68,68,.24); }
+  button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
+  button.danger:hover:not(:disabled) { opacity: .88; }
   button.small { padding: 4px 9px; font-size: 12px; }
   .layout {
     display: grid;
@@ -129,11 +170,12 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 15px 16px;
+    box-shadow: var(--shadow);
   }
   .stack { display: flex; flex-direction: column; gap: 14px; }
   .card h2 {
     margin: 0 0 12px;
-    font-size: 13px;
+    font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.6px;
     color: var(--muted);
@@ -152,17 +194,18 @@
   .stat {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 14px;
+    border-radius: 12px;
+    padding: 13px 15px;
+    box-shadow: var(--shadow);
   }
-  .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .stat-value { font-size: 20px; font-weight: 700; font-family: var(--mono); }
+  .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+  .stat-value { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
   .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
   .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   input[type="text"], input[type="number"], input[type="password"], select {
     width: 100%;
-    background: #0c1322;
+    background: var(--panel-2);
     border: 1px solid var(--border);
     color: var(--text);
     padding: 7px 10px;
@@ -170,17 +213,17 @@
     font-size: 13px;
     font-family: var(--mono);
   }
-  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
   .dropzone {
-    border: 1.5px dashed #33476b;
+    border: 1.5px dashed var(--border-strong);
     border-radius: 10px;
     padding: 16px 12px;
     text-align: center;
-    background: rgba(56,189,248,.04);
+    background: var(--panel-2);
     cursor: pointer;
     transition: border-color .15s, background .15s;
   }
-  .dropzone.drag { border-color: var(--accent); background: rgba(56,189,248,.12); }
+  .dropzone.drag { border-color: var(--accent); background: rgba(37, 99, 235, 0.06); }
   .dropzone strong { display: block; color: var(--text); margin-bottom: 4px; }
   .dropzone span { font-size: 12px; color: var(--muted); }
   .conf-list {
@@ -197,7 +240,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 6px 9px;
-    background: #0c1322;
+    background: var(--panel-2);
     border: 1px solid var(--border);
     border-radius: 7px;
     font-family: var(--mono);
@@ -214,7 +257,7 @@
   }
   .seg {
     display: inline-flex;
-    background: #0c1322;
+    background: var(--panel-2);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 2px;
@@ -237,7 +280,7 @@
   th, td {
     text-align: left;
     padding: 9px 10px;
-    border-bottom: 1px solid #1d273b;
+    border-bottom: 1px solid var(--row-sep);
     white-space: nowrap;
   }
   th {
@@ -257,13 +300,13 @@
     position: fixed;
     right: 20px;
     bottom: 20px;
-    background: #1e293b;
-    border: 1px solid #38bdf8;
-    color: #fff;
+    background: var(--toast-bg);
+    border: 1px solid rgba(37, 99, 235, 0.35);
+    color: var(--toast-text);
     padding: 10px 14px;
     border-radius: 9px;
     font-size: 13px;
-    box-shadow: 0 10px 28px rgba(0,0,0,.45);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
     opacity: 0;
     transform: translateY(8px);
     transition: opacity .2s, transform .2s;
@@ -293,6 +336,7 @@
     <button id="btn-reload" class="hidden">Reload</button>
     <button id="btn-stop" class="danger hidden">Stop</button>
     <button id="btn-probe-all">Probe All IPs</button>
+    <button id="btn-theme" title="Toggle theme">Dark</button>
   </div>
 </header>
 
@@ -808,6 +852,18 @@
     ev.preventDefault();
     dz.classList.remove("drag");
     if (ev.dataTransfer && ev.dataTransfer.files.length) importFiles(Array.from(ev.dataTransfer.files));
+  });
+
+  const applyTheme = (mode) => {
+    const isDark = mode === "dark";
+    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    $("btn-theme").textContent = isDark ? "Light" : "Dark";
+  };
+  applyTheme(localStorage.getItem("wiremux_theme") || "light");
+  $("btn-theme").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem("wiremux_theme", next);
+    applyTheme(next);
   });
 
   refresh();
