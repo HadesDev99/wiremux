@@ -59,7 +59,7 @@ jobs:
             cargo build --release --locked --target ${{ matrix.target }}
           fi
           cp target/${{ matrix.target }}/release/${{ matrix.bin }} ${{ matrix.name }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: ${{ matrix.name }}
@@ -93,7 +93,7 @@ jobs:
           find desktop/src-tauri/target/release/bundle -type f \( -name "*.dmg" -o -name "*-setup.exe" \) -exec cp {} desktop-dist/ \;
           ls -la desktop-dist
           test -n "$(ls -A desktop-dist)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wiremux-desktop-${{ matrix.platform }}
           path: desktop-dist/*
