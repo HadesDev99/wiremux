@@ -79,13 +79,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install Tauri CLI v2
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-tauri@2
       - name: Build WireMux Desktop installer
         working-directory: desktop/src-tauri
-        run: cargo tauri build --bundles ${{ matrix.bundle }} -- --locked
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }} -- --locked
       - name: Collect desktop installers
         shell: bash
         run: |

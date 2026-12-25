@@ -29,8 +29,8 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release --locked
 
 # Build distributable installer (.dmg on macOS, NSIS -setup.exe on Windows)
-cargo tauri build --bundles dmg -- --locked    # macOS
-cargo tauri build --bundles nsis -- --locked   # Windows
+npx --yes @tauri-apps/cli@2 build --bundles dmg -- --locked    # macOS
+npx --yes @tauri-apps/cli@2 build --bundles nsis -- --locked   # Windows
 ```
 
 ## Signing Notice

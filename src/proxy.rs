@@ -374,6 +374,7 @@ impl SharedState {
         self.auth.read().expect("auth lock poisoned").clone()
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn update_policy(&self, auth: AuthPolicy, max_conns: usize) {
         if let Ok(mut w) = self.auth.write() {
             *w = Arc::new(auth);
@@ -1152,6 +1153,7 @@ async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
     let web_auth = Arc::new(tokio::sync::RwLock::new(initial.auth.clone()));
     let state = Arc::new(SharedState::new(initial.auth, initial.max_conns));
     let mut active: HashMap<u16, ActiveListener> = HashMap::new();
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut current_listen_host = initial.listen_host;
     let (added, _, _) =
         reconcile_listeners(&mut active, current_listen_host, &initial.listeners, &state).await;
@@ -1165,6 +1167,7 @@ async fn run_daemon(cfg_path: PathBuf) -> Result<(), String> {
         current_listen_host,
         state.active_conns.load(Ordering::Relaxed),
     )));
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut current_web_addr = initial.web_listen;
     let mut web_handle: Option<WebHandle> = None;
     if let Some(addr) = current_web_addr {

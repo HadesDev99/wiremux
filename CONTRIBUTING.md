@@ -25,7 +25,7 @@ examples/        Sanitized sample WireGuard configuration
 ## Prerequisites
 
 * **Core CLI + Web UI**: Rust `1.91+` (`rustup component add rustfmt clippy`).
-* **Desktop App (optional)**: Tauri CLI v2 (`cargo install tauri-cli --version "^2" --locked`) on macOS or Windows.
+* **Desktop App (optional)**: Node.js (`npx --yes @tauri-apps/cli@2`) or Tauri CLI v2 (`cargo install tauri-cli --version "^2" --locked`) on macOS or Windows.
 * **Linux static cross-compile from macOS (optional)**: Docker Desktop.
 
 ## Local Verification Checklist

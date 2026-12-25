@@ -6,7 +6,6 @@ rust-version = "1.91"
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/HadesDev99/wiremux"
-homepage = "https://github.com/HadesDev99/wiremux"
 description = "WireGuard Multiplexer: cross-platform Rust HTTP/SOCKS5 multiplexer supporting Linux kernel WireGuard and zero-root userspace boringtun+smoltcp"
 keywords = ["wireguard", "proxy", "socks5", "http-proxy", "boringtun"]
 categories = ["network-programming", "command-line-utilities"]
