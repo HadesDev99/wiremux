@@ -1,0 +1,15 @@
+.DS_Store
+/target/
+/dist/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+confs/*.conf
+!confs/*.example
+credentials.env
+settings.env
+desktop.env
+port_map.json
+.port_map.json
+active_state.tsv
+wiremuxd.conf
+proxies_*.txt

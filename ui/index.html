@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WireMux Dashboard</title>
+<style>
+  :root {
+    --bg: #0b101b;
+    --panel: #111827;
+    --panel-2: #172033;
+    --border: #243047;
+    --text: #e5edf8;
+    --muted: #8ea0bc;
+    --accent: #38bdf8;
+    --accent-2: #2563eb;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 14px;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill.ok { color: #86efac; border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.12); }
+  .pill.stopped { color: #fca5a5; border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.12); }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,.65); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--danger); }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  button {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  button:hover:not(:disabled) { background: #1f2b42; border-color: #36496b; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent-2); border-color: #3b82f6; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button.danger { background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.4); color: #fca5a5; }
+  button.danger:hover:not(:disabled) { background: rgba(239,68,68,.24); }
+  button.small { padding: 4px 9px; font-size: 12px; }
+  .layout {
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px 20px 28px;
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px 16px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .stat-value { font-size: 20px; font-weight: 700; font-family: var(--mono); }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  input[type="text"], input[type="number"], input[type="password"], select {
+    width: 100%;
+    background: #0c1322;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-family: var(--mono);
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .dropzone {
+    border: 1.5px dashed #33476b;
+    border-radius: 10px;
+    padding: 16px 12px;
+    text-align: center;
+    background: rgba(56,189,248,.04);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .dropzone.drag { border-color: var(--accent); background: rgba(56,189,248,.12); }
+  .dropzone strong { display: block; color: var(--text); margin-bottom: 4px; }
+  .dropzone span { font-size: 12px; color: var(--muted); }
+  .conf-list {
+    margin-top: 10px;
+    max-height: 210px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .conf-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    background: #0c1322;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .conf-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .seg {
+    display: inline-flex;
+    background: #0c1322;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    color: var(--muted);
+  }
+  .seg button.active { background: var(--accent-2); color: #fff; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid #1d273b;
+    white-space: nowrap;
+  }
+  th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  td.mono { font-family: var(--mono); font-size: 12px; }
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 28px 12px;
+  }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    background: #1e293b;
+    border: 1px solid #38bdf8;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity .2s, transform .2s;
+    pointer-events: none;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.err { border-color: var(--danger); }
+  .muted { color: var(--muted); font-size: 12px; }
+  .inline-group { display: flex; gap: 6px; align-items: center; }
+  .inline-group input { flex: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">WM</div>
+    <div>
+      <h1>WireMux <span id="ver" class="muted"></span></h1>
+    </div>
+    <span id="mode-pill" class="pill">Mode: loading</span>
+    <span id="run-pill" class="pill stopped"><span class="dot err"></span><span>Stopped</span></span>
+  </div>
+  <div class="actions">
+    <button id="btn-start" class="primary hidden">Start Tunnels</button>
+    <button id="btn-reload" class="hidden">Reload</button>
+    <button id="btn-stop" class="danger hidden">Stop</button>
+    <button id="btn-probe-all">Probe All IPs</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="stack">
+    <div class="card" id="confs-card">
+      <h2>
+        <span>WireGuard Configs</span>
+        <span id="conf-count" class="muted">0 files</span>
+      </h2>
+      <div id="dropzone" class="dropzone">
+        <strong>Drop .conf files here or click to import</strong>
+        <span>Overlapping 10.2.0.2/32 addresses are isolated automatically</span>
+        <input id="file-input" type="file" accept=".conf" multiple class="hidden">
+      </div>
+      <div id="conf-list" class="conf-list"></div>
+    </div>
+
+    <div class="card" id="settings-card">
+      <h2><span>Settings</span></h2>
+      <div id="managed-form">
+        <div class="field">
+          <label for="cfg-confs">Config Directory</label>
+          <input id="cfg-confs" type="text" placeholder="/path/to/confs">
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="cfg-port">Start Port</label>
+            <input id="cfg-port" type="number" min="1" max="65000" value="10000">
+          </div>
+          <div class="field">
+            <label for="cfg-listen">Listen Host</label>
+            <input id="cfg-listen" type="text" value="127.0.0.1">
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="cfg-pub">Export Host (optional)</label>
+            <input id="cfg-pub" type="text" placeholder="auto">
+          </div>
+          <div class="field">
+            <label for="cfg-ka">Keepalive (sec)</label>
+            <input id="cfg-ka" type="number" min="-1" max="300" value="-1">
+          </div>
+        </div>
+        <div class="field">
+          <label for="cfg-user">Proxy Username</label>
+          <input id="cfg-user" type="text">
+        </div>
+        <div class="field">
+          <label for="cfg-pass">Proxy Password</label>
+          <div class="inline-group">
+            <input id="cfg-pass" type="password">
+            <button id="btn-reveal" type="button" class="small">Show</button>
+          </div>
+        </div>
+        <div class="actions" style="margin-top:8px;">
+          <button id="btn-save" class="primary" style="width:100%;">Save Settings</button>
+        </div>
+      </div>
+      <div id="daemon-info" class="hidden">
+        <p class="muted" style="margin:0 0 10px;">
+          Running attached to the system daemon. Manage .conf files on the host via <code>wiremux up</code>.
+        </p>
+        <div class="field">
+          <label>Listen Host</label>
+          <input id="ro-listen" type="text" readonly>
+        </div>
+        <div class="field">
+          <label>Proxy Username</label>
+          <input id="ro-user" type="text" readonly>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="stack">
+    <div class="stats-grid">
+      <div class="stat">
+        <div class="stat-label">Active Tunnels</div>
+        <div class="stat-value" id="st-tunnels">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Recent Handshakes</div>
+        <div class="stat-value" id="st-hs">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Active Connections</div>
+        <div class="stat-value" id="st-conns">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Total Traffic</div>
+        <div class="stat-value" id="st-traffic">0 B</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="seg" id="fmt-seg">
+          <button data-fmt="http" class="active">HTTP</button>
+          <button data-fmt="socks5">SOCKS5</button>
+          <button data-fmt="named">Named</button>
+          <button data-fmt="raw">Raw</button>
+        </div>
+        <div class="actions">
+          <button id="btn-copy-all" class="primary small">Copy All Proxies</button>
+          <button id="btn-dl-all" class="small">Download .txt</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Port</th>
+              <th>Tunnel</th>
+              <th>Endpoint</th>
+              <th>Handshake</th>
+              <th>Traffic</th>
+              <th>Exit IP</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="tunnel-rows">
+            <tr><td colspan="7" class="empty">Loading status...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const TOKEN = params.get("token") || "";
+  if (TOKEN) {
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+
+  let state = null;
+  let fmt = "http";
+  let dirtySettings = false;
+  let toastTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(msg, isErr) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.className = "toast show" + (isErr ? " err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = "toast"; }, 2600);
+  }
+
+  function apiHeaders(isPost) {
+    const h = {};
+    if (TOKEN) h["X-Wiremux-Token"] = TOKEN;
+    if (isPost) {
+      h["X-Wiremux-Action"] = "1";
+      h["Content-Type"] = "application/json";
+    }
+    return h;
+  }
+
+  async function apiGet(path) {
+    const res = await fetch(path, { headers: apiHeaders(false), credentials: "same-origin" });
+    if (!res.ok) throw new Error(await res.text() || ("HTTP " + res.status));
+    return res;
+  }
+
+  async function apiPost(path, payload) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: apiHeaders(true),
+      credentials: "same-origin",
+      body: JSON.stringify(payload || {})
+    });
+    const txt = await res.text();
+    if (!res.ok) throw new Error(txt || ("HTTP " + res.status));
+    try { return JSON.parse(txt); } catch { return txt; }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+  }
+
+  function fmtBytes(n) {
+    if (!n || n <= 0) return "0 B";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    let v = n;
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return (i === 0 ? v : v.toFixed(1)) + " " + u[i];
+  }
+
+  function fmtHandshake(epoch) {
+    if (!epoch || epoch <= 0) return { label: "Idle", cls: "warn" };
+    const age = Math.max(0, Math.floor(Date.now() / 1000) - epoch);
+    if (age <= 180) return { label: age + "s ago", cls: "ok" };
+    return { label: Math.floor(age / 60) + "m ago", cls: "warn" };
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function proxyHost() {
+    if (!state) return "127.0.0.1";
+    if (state.public_host) return state.public_host;
+    if (state.listen_host && state.listen_host !== "0.0.0.0") return state.listen_host;
+    return window.location.hostname || "127.0.0.1";
+  }
+
+  function formatProxyLine(t, chosenFmt) {
+    const h = proxyHost();
+    const u = state.user || "";
+    const p = state.pass || "";
+    if (chosenFmt === "raw") return `${h}:${t.port}:${u}:${p}`;
+    if (chosenFmt === "socks5") return `socks5://${u}:${p}@${h}:${t.port}`;
+    if (chosenFmt === "named") return `${t.name}|http://${u}:${p}@${h}:${t.port}`;
+    return `http://${u}:${p}@${h}:${t.port}`;
+  }
+
+  function render() {
+    if (!state) return;
+    $("ver").textContent = "v" + (state.version || "");
+    $("mode-pill").textContent = "Mode: " + state.mode;
+    const runPill = $("run-pill");
+    if (state.running) {
+      runPill.className = "pill ok";
+      runPill.innerHTML = '<span class="dot ok"></span><span>Running</span>';
+    } else {
+      runPill.className = "pill stopped";
+      runPill.innerHTML = '<span class="dot err"></span><span>Stopped</span>';
+    }
+
+    const managed = !!state.managed;
+    $("btn-start").classList.toggle("hidden", !managed || state.running);
+    $("btn-stop").classList.toggle("hidden", !managed || !state.running);
+    $("btn-reload").classList.toggle("hidden", !managed || !state.running);
+    $("confs-card").classList.toggle("hidden", !managed);
+    $("managed-form").classList.toggle("hidden", !managed);
+    $("daemon-info").classList.toggle("hidden", managed);
+
+    if (managed && !dirtySettings) {
+      $("cfg-confs").value = state.confs_dir || "";
+      $("cfg-port").value = state.start_port || 10000;
+      $("cfg-listen").value = state.listen_host || "127.0.0.1";
+      $("cfg-pub").value = state.public_host || "";
+      $("cfg-ka").value = state.keepalive != null ? state.keepalive : -1;
+      $("cfg-user").value = state.user || "";
+      $("cfg-pass").value = state.pass || "";
+    }
+    if (!managed) {
+      $("ro-listen").value = state.listen_host || "0.0.0.0";
+      $("ro-user").value = state.user || "";
+    }
+
+    const files = state.conf_files || [];
+    $("conf-count").textContent = files.length + (files.length === 1 ? " file" : " files");
+    const cl = $("conf-list");
+    if (files.length === 0) {
+      cl.innerHTML = '<div class="muted" style="text-align:center;padding:8px;">No .conf files yet</div>';
+    } else {
+      cl.innerHTML = files.map((f) => (
+        `<div class="conf-item"><span title="${esc(f)}">${esc(f)}</span>` +
+        `<button class="small danger" data-del="${esc(f)}">Remove</button></div>`
+      )).join("");
+    }
+
+    const tunnels = state.tunnels || [];
+    let recentHs = 0;
+    let totalBytes = 0;
+    for (const t of tunnels) {
+      totalBytes += (t.rx_bytes || 0) + (t.tx_bytes || 0);
+      if (t.last_handshake_epoch > 0 && (Date.now() / 1000 - t.last_handshake_epoch) <= 180) {
+        recentHs++;
+      }
+    }
+    $("st-tunnels").textContent = String(tunnels.length);
+    $("st-hs").textContent = String(recentHs);
+    $("st-conns").textContent = String(state.active_conns || 0);
+    $("st-traffic").textContent = fmtBytes(totalBytes);
+
+    const tbody = $("tunnel-rows");
+    if (tunnels.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">No active tunnels. Import .conf files and click Start Tunnels.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = tunnels.map((t) => {
+      const hs = fmtHandshake(t.last_handshake_epoch);
+      const traffic = `${fmtBytes(t.rx_bytes)} / ${fmtBytes(t.tx_bytes)}`;
+      const exitIp = t.exit_ip ? esc(t.exit_ip) : '<span class="muted">Not probed</span>';
+      return `<tr>
+        <td class="mono">:${t.port}</td>
+        <td>${esc(t.name)}</td>
+        <td class="mono">${esc(t.endpoint || "Kernel")}</td>
+        <td><span class="dot ${hs.cls}" style="display:inline-block;margin-right:6px;"></span>${hs.label}</td>
+        <td class="mono">${traffic}</td>
+        <td class="mono">${exitIp}</td>
+        <td>
+          <button class="small" data-copy="${t.port}">Copy</button>
+          <button class="small" data-probe="${t.port}">Probe</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  async function refresh() {
+    try {
+      const res = await apiGet("/api/status");
+      state = await res.json();
+      render();
+    } catch (e) {
+      showToast("Status error: " + e.message, true);
+    }
+  }
+
+  for (const id of ["cfg-confs", "cfg-port", "cfg-listen", "cfg-pub", "cfg-ka", "cfg-user", "cfg-pass"]) {
+    $(id).addEventListener("input", () => { dirtySettings = true; });
+  }
+
+  $("btn-reveal").addEventListener("click", () => {
+    const inp = $("cfg-pass");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    $("btn-reveal").textContent = show ? "Hide" : "Show";
+  });
+
+  async function saveSettings() {
+    await apiPost("/api/config", {
+      confs_dir: $("cfg-confs").value.trim(),
+      start_port: Number($("cfg-port").value),
+      listen_host: $("cfg-listen").value.trim(),
+      public_host: $("cfg-pub").value.trim(),
+      keepalive: Number($("cfg-ka").value),
+      user: $("cfg-user").value.trim(),
+      pass: $("cfg-pass").value.trim()
+    });
+    dirtySettings = false;
+  }
+
+  $("btn-save").addEventListener("click", async () => {
+    try {
+      await saveSettings();
+      showToast("Settings saved");
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  });
+
+  $("btn-start").addEventListener("click", async () => {
+    try {
+      if (dirtySettings) await saveSettings();
+      await apiPost("/api/start");
+      showToast("Tunnels started");
+      await refresh();
+    } catch (e) { showToast(e.message, true); }
+  });
+
+  $("btn-stop").addEventListener("click", async () => {
+    try {
+      await apiPost("/api/stop");
+      showToast("Tunnels stopped");
+      await refresh();
+    } catch (e) { showToast(e.message, true); }
+  });
+
+  $("btn-reload").addEventListener("click", async () => {
+    try {
+      await apiPost("/api/reload");
+      showToast("Tunnels reloaded");
+      await refresh();
+    } catch (e) { showToast(e.message, true); }
+  });
+
+  $("btn-probe-all").addEventListener("click", async () => {
+    const btn = $("btn-probe-all");
+    btn.disabled = true;
+    btn.textContent = "Probing...";
+    try {
+      await apiPost("/api/probe", {});
+      showToast("Exit IP probe finished");
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Probe All IPs";
+    }
+  });
+
+  $("fmt-seg").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-fmt]");
+    if (!b) return;
+    fmt = b.dataset.fmt;
+    for (const el of $("fmt-seg").querySelectorAll("button")) {
+      el.classList.toggle("active", el === b);
+    }
+  });
+
+  $("btn-copy-all").addEventListener("click", async () => {
+    if (!state || !state.tunnels || state.tunnels.length === 0) {
+      showToast("No active tunnels to copy", true);
+      return;
+    }
+    const text = state.tunnels.map((t) => formatProxyLine(t, fmt)).join("\n");
+    await copyText(text);
+    showToast("Copied " + state.tunnels.length + " " + fmt.toUpperCase() + " proxies");
+  });
+
+  $("btn-dl-all").addEventListener("click", () => {
+    if (!state || !state.tunnels || state.tunnels.length === 0) {
+      showToast("No active tunnels to download", true);
+      return;
+    }
+    const text = state.tunnels.map((t) => formatProxyLine(t, fmt)).join("\n") + "\n";
+    const blob = new Blob([text], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "wiremux_" + fmt + "_proxies.txt";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $("tunnel-rows").addEventListener("click", async (ev) => {
+    const copyBtn = ev.target.closest("button[data-copy]");
+    if (copyBtn && state) {
+      const port = Number(copyBtn.dataset.copy);
+      const t = (state.tunnels || []).find((x) => x.port === port);
+      if (t) {
+        await copyText(formatProxyLine(t, fmt));
+        showToast("Copied port " + port);
+      }
+      return;
+    }
+    const probeBtn = ev.target.closest("button[data-probe]");
+    if (probeBtn) {
+      const port = Number(probeBtn.dataset.probe);
+      probeBtn.disabled = true;
+      probeBtn.textContent = "...";
+      try {
+        await apiPost("/api/probe", { port });
+        await refresh();
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        probeBtn.disabled = false;
+        probeBtn.textContent = "Probe";
+      }
+    }
+  });
+
+  $("conf-list").addEventListener("click", async (ev) => {
+    const delBtn = ev.target.closest("button[data-del]");
+    if (!delBtn) return;
+    try {
+      await apiPost("/api/delete", { filename: delBtn.dataset.del });
+      showToast("Removed " + delBtn.dataset.del);
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  });
+
+  async function importFiles(fileList) {
+    let ok = 0;
+    for (const file of fileList) {
+      if (!file.name.endsWith(".conf")) {
+        showToast("Skipped non .conf file: " + file.name, true);
+        continue;
+      }
+      try {
+        const content = await file.text();
+        await apiPost("/api/upload", { filename: file.name, content });
+        ok++;
+      } catch (e) {
+        showToast(file.name + ": " + e.message, true);
+      }
+    }
+    if (ok > 0) {
+      showToast("Imported " + ok + " config file(s)");
+      await refresh();
+    }
+  }
+
+  const dz = $("dropzone");
+  const fi = $("file-input");
+  dz.addEventListener("click", () => fi.click());
+  fi.addEventListener("change", () => {
+    if (fi.files && fi.files.length) importFiles(fi.files);
+    fi.value = "";
+  });
+  dz.addEventListener("dragover", (ev) => { ev.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dz.classList.remove("drag");
+    if (ev.dataTransfer && ev.dataTransfer.files.length) importFiles(ev.dataTransfer.files);
+  });
+
+  refresh();
+  setInterval(refresh, 2500);
+})();
+</script>
+</body>
+</html>
