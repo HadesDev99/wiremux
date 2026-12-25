@@ -19,7 +19,7 @@ desktop/
   src-tauri/     Thin Tauri v2 Desktop shell for macOS and Windows (links `wiremux` crate directly)
 deploy.sh        One-command Docker static musl build + SSH deploy helper for Linux VPSes
 examples/        Sanitized sample WireGuard configuration
-.github/         CI matrix (Linux, macOS, Windows), Release workflow, Dependabot
+.github/         CI matrix (Linux, macOS, Windows) and Release workflow
 ```
 
 ## Prerequisites
