@@ -577,6 +577,25 @@ fn update_stats_from_tunn(tunn: &Tunn, stats: &TunnelStats) {
     }
 }
 
+/// Target OS UDP socket buffer size (4 MiB). Best-effort so constrained kernels clamp silently,
+/// while Windows (which defaults to ~64 KiB) avoids burst packet drops under multi-stream uploads.
+const UDP_SOCK_BUF_BYTES: usize = 4 * 1024 * 1024;
+
+fn bind_tuned_udp(addr: SocketAddr) -> io::Result<UdpSocket> {
+    let domain = if addr.is_ipv6() {
+        socket2::Domain::IPV6
+    } else {
+        socket2::Domain::IPV4
+    };
+    let sock = socket2::Socket::new(domain, socket2::Type::DGRAM, Some(socket2::Protocol::UDP))?;
+    let _ = sock.set_recv_buffer_size(UDP_SOCK_BUF_BYTES);
+    let _ = sock.set_send_buffer_size(UDP_SOCK_BUF_BYTES);
+    sock.set_nonblocking(true)?;
+    sock.bind(&addr.into())?;
+    let std_udp: std::net::UdpSocket = sock.into();
+    UdpSocket::from_std(std_udp)
+}
+
 async fn run_tunnel_actor(
     conf: ParsedConf,
     mut tunn: Tunn,
@@ -601,7 +620,7 @@ async fn run_tunnel_actor(
     } else {
         SocketAddr::from(([0u8; 4], 0))
     };
-    let udp = match UdpSocket::bind(bind_any).await {
+    let udp = match bind_tuned_udp(bind_any) {
         Ok(s) => s,
         Err(err) => {
             eprintln!("wiremux userspace [{}]: UDP bind failed: {err}", conf.name);
@@ -1151,7 +1170,7 @@ mod tests {
         let srv_secret = StaticSecret::from([0x22u8; 32]);
         let srv_pub = PublicKey::from(&srv_secret);
 
-        let srv_udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let srv_udp = bind_tuned_udp("127.0.0.1:0".parse().unwrap()).unwrap();
         let srv_addr = srv_udp.local_addr().unwrap();
         let srv_stop = Arc::new(Notify::new());
         let srv_stop_c = Arc::clone(&srv_stop);
@@ -1212,20 +1231,32 @@ mod tests {
                     _ = srv_stop_c.notified() => break,
                     _ = time::sleep(Duration::from_millis(2)) => {}
                     r = srv_udp.recv_from(&mut rx_buf) => {
-                        if let Ok((n, src)) = r {
-                            client_udp = Some(src);
-                            let mut res = tunn.decapsulate(Some(src.ip()), &rx_buf[..n], &mut scratch);
-                            loop {
-                                match res {
-                                    TunnResult::WriteToNetwork(pkt) => {
-                                        let _ = srv_udp.send_to(pkt, src).await;
-                                        res = tunn.decapsulate(None, &[], &mut scratch);
+                        if let Ok((mut n, mut src)) = r {
+                            for batch_idx in 0..64 {
+                                client_udp = Some(src);
+                                let mut res = tunn.decapsulate(Some(src.ip()), &rx_buf[..n], &mut scratch);
+                                loop {
+                                    match res {
+                                        TunnResult::WriteToNetwork(pkt) => {
+                                            let _ = srv_udp.send_to(pkt, src).await;
+                                            res = tunn.decapsulate(None, &[], &mut scratch);
+                                        }
+                                        TunnResult::WriteToTunnelV4(ip_pkt, _) => {
+                                            dev.rx_queue.push_back(ip_pkt.to_vec());
+                                            break;
+                                        }
+                                        _ => break,
                                     }
-                                    TunnResult::WriteToTunnelV4(ip_pkt, _) => {
-                                        dev.rx_queue.push_back(ip_pkt.to_vec());
-                                        break;
+                                }
+                                if batch_idx + 1 == 64 {
+                                    break;
+                                }
+                                match srv_udp.try_recv_from(&mut rx_buf) {
+                                    Ok(next) => {
+                                        n = next.0;
+                                        src = next.1;
                                     }
-                                    _ => break,
+                                    Err(_) => break,
                                 }
                             }
                         }
@@ -1332,7 +1363,7 @@ mod tests {
         let srv_secret = StaticSecret::from([0x44u8; 32]);
         let srv_pub = PublicKey::from(&srv_secret);
 
-        let srv_udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let srv_udp = bind_tuned_udp("127.0.0.1:0".parse().unwrap()).unwrap();
         let srv_addr = srv_udp.local_addr().unwrap();
         let srv_stop = Arc::new(Notify::new());
         let srv_stop_c = Arc::clone(&srv_stop);
@@ -1391,20 +1422,32 @@ mod tests {
                     _ = srv_stop_c.notified() => break,
                     _ = time::sleep(Duration::from_millis(2)) => {}
                     r = srv_udp.recv_from(&mut rx_buf) => {
-                        if let Ok((n, src)) = r {
-                            client_udp = Some(src);
-                            let mut res = tunn.decapsulate(Some(src.ip()), &rx_buf[..n], &mut scratch);
-                            loop {
-                                match res {
-                                    TunnResult::WriteToNetwork(pkt) => {
-                                        let _ = srv_udp.send_to(pkt, src).await;
-                                        res = tunn.decapsulate(None, &[], &mut scratch);
+                        if let Ok((mut n, mut src)) = r {
+                            for batch_idx in 0..64 {
+                                client_udp = Some(src);
+                                let mut res = tunn.decapsulate(Some(src.ip()), &rx_buf[..n], &mut scratch);
+                                loop {
+                                    match res {
+                                        TunnResult::WriteToNetwork(pkt) => {
+                                            let _ = srv_udp.send_to(pkt, src).await;
+                                            res = tunn.decapsulate(None, &[], &mut scratch);
+                                        }
+                                        TunnResult::WriteToTunnelV4(ip_pkt, _) => {
+                                            dev.rx_queue.push_back(ip_pkt.to_vec());
+                                            break;
+                                        }
+                                        _ => break,
                                     }
-                                    TunnResult::WriteToTunnelV4(ip_pkt, _) => {
-                                        dev.rx_queue.push_back(ip_pkt.to_vec());
-                                        break;
+                                }
+                                if batch_idx + 1 == 64 {
+                                    break;
+                                }
+                                match srv_udp.try_recv_from(&mut rx_buf) {
+                                    Ok(next) => {
+                                        n = next.0;
+                                        src = next.1;
                                     }
-                                    _ => break,
+                                    Err(_) => break,
                                 }
                             }
                         }
