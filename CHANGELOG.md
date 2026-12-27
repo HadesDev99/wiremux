@@ -2,6 +2,13 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.0.3] (2026-12-27)
+
+### Fixed
+
+* **Windows UDP burst stability in userspace tunnels**: Enlarges OS UDP socket receive/send buffers (`SO_RCVBUF`/`SO_SNDBUF`) to 4 MiB via `socket2` (best-effort) in `UserspaceTunnel` so multi-stream uploads on Windows do not overflow the ~64 KiB default UDP buffer and trigger packet drops or TCP retransmit stalls.
+* **Release workflow test gate**: Adds a cross-platform `verify` job (`ubuntu-latest`, `macos-latest`, `windows-latest`) running `cargo fmt`, `cargo clippy`, and `cargo test --locked` as a required gate before `publish` in `.github/workflows/release.yml`.
+
 ## [2.0.2] (2026-12-27)
 
 ### Fixed
