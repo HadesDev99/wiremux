@@ -29,15 +29,16 @@ use tokio::time;
 
 use crate::config::{decode_base64, ParsedConf};
 
-const TCP_RX_BUF: usize = 64 * 1024;
-const TCP_TX_BUF: usize = 64 * 1024;
+const TCP_RX_BUF: usize = 256 * 1024;
+const TCP_TX_BUF: usize = 256 * 1024;
 const MAX_WG_PACKET: usize = 2048;
 const STREAM_CHAN_CAP: usize = 32;
 const STREAM_TX_CHAN_CAP: usize = 32;
 const CONNECT_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
-const DNS_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
+const DNS_WAIT_TIMEOUT: Duration = Duration::from_secs(8);
 const DNS_RETRY_AFTER: Duration = Duration::from_millis(1200);
 const DEFAULT_TUNNEL_DNS: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
+const FALLBACK_TUNNEL_DNS: Ipv4Addr = Ipv4Addr::new(8, 8, 8, 8);
 
 #[derive(Default)]
 pub struct TunnelStats {
@@ -139,13 +140,16 @@ enum StreamCommand {
     },
     Write {
         handle: SocketHandle,
+        conn_id: u64,
         data: Vec<u8>,
     },
     Shutdown {
         handle: SocketHandle,
+        conn_id: u64,
     },
     DropStream {
         handle: SocketHandle,
+        conn_id: u64,
     },
 }
 
@@ -157,6 +161,7 @@ struct PendingDnsQuery {
 }
 
 struct ActiveTcpConn {
+    conn_id: u64,
     connect_reply: Option<oneshot::Sender<io::Result<UserspaceStream>>>,
     to_client: Option<mpsc::Sender<Vec<u8>>>,
     tx_sem: Arc<Semaphore>,
@@ -171,6 +176,7 @@ type PermitFut = Pin<Box<dyn Future<Output = Result<OwnedSemaphorePermit, Acquir
 /// Async TCP stream running inside an isolated `smoltcp` + `boringtun` userspace tunnel.
 pub struct UserspaceStream {
     handle: SocketHandle,
+    conn_id: u64,
     cmd_tx: mpsc::UnboundedSender<StreamCommand>,
     from_tunnel: mpsc::Receiver<Vec<u8>>,
     tx_sem: Arc<Semaphore>,
@@ -185,6 +191,7 @@ impl Drop for UserspaceStream {
     fn drop(&mut self) {
         let _ = self.cmd_tx.send(StreamCommand::DropStream {
             handle: self.handle,
+            conn_id: self.conn_id,
         });
     }
 }
@@ -295,6 +302,7 @@ impl AsyncWrite for UserspaceStream {
         self.cmd_tx
             .send(StreamCommand::Write {
                 handle: self.handle,
+                conn_id: self.conn_id,
                 data: buf[..n].to_vec(),
             })
             .map_err(|_| {
@@ -313,6 +321,7 @@ impl AsyncWrite for UserspaceStream {
             self.write_closed = true;
             let _ = self.cmd_tx.send(StreamCommand::Shutdown {
                 handle: self.handle,
+                conn_id: self.conn_id,
             });
         }
         Poll::Ready(Ok(()))
@@ -637,6 +646,7 @@ async fn run_tunnel_actor(
     let mut dns_buf = [0u8; 2048];
 
     let mut conns: HashMap<SocketHandle, ActiveTcpConn> = HashMap::new();
+    let mut next_conn_id: u64 = 1;
     let mut next_ephem_port: u16 = 49152;
     let mut udp_rx_buf = [0u8; MAX_WG_PACKET];
     let mut wg_scratch = [0u8; MAX_WG_PACKET];
@@ -691,17 +701,22 @@ async fn run_tunnel_actor(
                 }
             }
             let mut expired_dns: Vec<u16> = Vec::new();
+            let [fa, fb, fc, fd] = FALLBACK_TUNNEL_DNS.octets();
+            let fallback_dns_ep = IpEndpoint::new(IpAddress::v4(fa, fb, fc, fd), 53);
             for (&tx_id, pending) in pending_dns.iter_mut() {
                 let elapsed = pending.created_at.elapsed();
                 if elapsed >= DNS_WAIT_TIMEOUT {
                     expired_dns.push(tx_id);
-                } else if !pending.retried
-                    && elapsed >= DNS_RETRY_AFTER
-                    && ds.can_send()
-                    && ds.send_slice(&pending.packet, dns_endpoint).is_ok()
-                {
-                    pending.retried = true;
-                    needs_repoll = true;
+                } else if !pending.retried && elapsed >= DNS_RETRY_AFTER && ds.can_send() {
+                    let retry_ep = if dns_server == DEFAULT_TUNNEL_DNS {
+                        fallback_dns_ep
+                    } else {
+                        dns_endpoint
+                    };
+                    if ds.send_slice(&pending.packet, retry_ep).is_ok() {
+                        pending.retried = true;
+                        needs_repoll = true;
+                    }
                 }
             }
             for tx_id in expired_dns {
@@ -728,6 +743,7 @@ async fn run_tunnel_actor(
                         conn.to_client = Some(tx);
                         let stream = UserspaceStream {
                             handle,
+                            conn_id: conn.conn_id,
                             cmd_tx: cmd_tx_self.clone(),
                             from_tunnel: rx,
                             tx_sem: Arc::clone(&conn.tx_sem),
@@ -853,7 +869,13 @@ async fn run_tunnel_actor(
                     TunnResult::WriteToNetwork(pkt) => {
                         let _ = udp.send(pkt).await;
                     }
-                    TunnResult::Err(_) => {}
+                    TunnResult::Err(_) if conf.keepalive > 0 => {
+                        if let TunnResult::WriteToNetwork(pkt) =
+                            tunn.format_handshake_initiation(&mut wg_scratch, true)
+                        {
+                            let _ = udp.send(pkt).await;
+                        }
+                    }
                     _ => {}
                 }
                 update_stats_from_tunn(&tunn, &stats);
@@ -861,7 +883,7 @@ async fn run_tunnel_actor(
             recv_res = udp.recv(&mut udp_rx_buf) => {
                 if let Ok(mut n) = recv_res {
                     let src_ip = Some(peer_addr.ip());
-                    for _ in 0..32 {
+                    for batch_idx in 0..32 {
                         let mut res = tunn.decapsulate(src_ip, &udp_rx_buf[..n], &mut wg_scratch);
                         loop {
                             match res {
@@ -879,6 +901,9 @@ async fn run_tunnel_actor(
                                 }
                             }
                         }
+                        if batch_idx + 1 == 32 {
+                            break;
+                        }
                         match udp.try_recv(&mut udp_rx_buf) {
                             Ok(next_n) => n = next_n,
                             Err(_) => break,
@@ -889,7 +914,7 @@ async fn run_tunnel_actor(
             }
             cmd = cmd_rx.recv() => {
                 let mut cur_cmd = cmd;
-                for _ in 0..32 {
+                for batch_idx in 0..32 {
                     match cur_cmd {
                         Some(StreamCommand::Connect { target, reply }) => {
                             let rx_buf = tcp::SocketBuffer::new(vec![0u8; TCP_RX_BUF]);
@@ -914,7 +939,10 @@ async fn run_tunnel_actor(
                                 let _ = reply.send(Err(io::Error::other(format!("smoltcp connect: {err:?}"))));
                             } else {
                                 let handle = sockets.add(sock);
+                                let conn_id = next_conn_id;
+                                next_conn_id = next_conn_id.wrapping_add(1).max(1);
                                 conns.insert(handle, ActiveTcpConn {
+                                    conn_id,
                                     connect_reply: Some(reply),
                                     to_client: None,
                                     tx_sem: Arc::new(Semaphore::new(STREAM_TX_CHAN_CAP)),
@@ -958,27 +986,41 @@ async fn run_tunnel_actor(
                                 }
                             }
                         }
-                        Some(StreamCommand::Write { handle, data }) => {
+                        Some(StreamCommand::Write { handle, conn_id, data }) => {
                             if let Some(conn) = conns.get_mut(&handle) {
-                                conn.pending_tx.push_back((data, 0));
+                                if conn.conn_id == conn_id {
+                                    conn.pending_tx.push_back((data, 0));
+                                }
                             }
                         }
-                        Some(StreamCommand::Shutdown { handle }) => {
+                        Some(StreamCommand::Shutdown { handle, conn_id }) => {
                             if let Some(conn) = conns.get_mut(&handle) {
-                                conn.client_shutdown = true;
+                                if conn.conn_id == conn_id {
+                                    conn.client_shutdown = true;
+                                }
                             }
                         }
-                        Some(StreamCommand::DropStream { handle }) => {
-                            if let Some(mut conn) = conns.remove(&handle) {
-                                conn.to_client = None;
-                                conn.tx_sem.close();
-                                if sockets.iter().any(|(h, _)| h == handle) {
+                        Some(StreamCommand::DropStream { handle, conn_id }) => {
+                            // Guard against SocketHandle ABA reuse and keep conn tracked until smoltcp finishes closing so SocketSet never leaks.
+                            if let Some(conn) = conns.get_mut(&handle) {
+                                if conn.conn_id == conn_id {
+                                    conn.to_client = None;
+                                    conn.tx_sem.close();
+                                    conn.pending_tx.clear();
+                                    conn.client_shutdown = true;
                                     let sock = sockets.get_mut::<tcp::Socket>(handle);
-                                    sock.close();
+                                    if sock.can_recv() {
+                                        sock.abort();
+                                    } else if sock.is_open() {
+                                        sock.close();
+                                    }
                                 }
                             }
                         }
                         None => return,
+                    }
+                    if batch_idx + 1 == 32 {
+                        break;
                     }
                     match cmd_rx.try_recv() {
                         Ok(next_c) => cur_cmd = Some(next_c),
@@ -1040,6 +1082,7 @@ mod tests {
         let tx_sem = Arc::new(Semaphore::new(2));
         let mut stream = UserspaceStream {
             handle,
+            conn_id: 1,
             cmd_tx,
             from_tunnel,
             tx_sem: Arc::clone(&tx_sem),
@@ -1072,5 +1115,364 @@ mod tests {
             }
         }
         assert_eq!(writes, 3);
+    }
+
+    fn b64_encode(bytes: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+        for chunk in bytes.chunks(3) {
+            let b0 = chunk[0] as u32;
+            let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+            let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+            let triple = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+            out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+            out.push(if chunk.len() > 1 {
+                TABLE[((triple >> 6) & 0x3F) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                TABLE[(triple & 0x3F) as usize] as char
+            } else {
+                '='
+            });
+        }
+        out
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_upload_integrity_over_loopback_wireguard() {
+        use tokio::io::AsyncReadExt;
+
+        let cli_secret = StaticSecret::from([0x11u8; 32]);
+        let cli_pub = PublicKey::from(&cli_secret);
+        let srv_secret = StaticSecret::from([0x22u8; 32]);
+        let srv_pub = PublicKey::from(&srv_secret);
+
+        let srv_udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let srv_addr = srv_udp.local_addr().unwrap();
+        let srv_stop = Arc::new(Notify::new());
+        let srv_stop_c = Arc::clone(&srv_stop);
+
+        let peer_task = tokio::spawn(async move {
+            let mut tunn = Tunn::new(srv_secret, cli_pub, None, None, 2, None);
+            let epoch = StdInstant::now();
+            let mut dev = VirtualDevice::new(1380);
+            let mut icfg = IfaceConfig::new(HardwareAddress::Ip);
+            icfg.random_seed = 0x1234_5678;
+            let mut iface = Interface::new(icfg, &mut dev, smol_now(epoch));
+            iface.update_ip_addrs(|a| {
+                let _ = a.push(IpCidr::new(IpAddress::v4(10, 99, 0, 1), 24));
+            });
+            let mut sockets = SocketSet::new(Vec::new());
+            let mut handles = Vec::new();
+            for _ in 0..10 {
+                let mut s = tcp::Socket::new(
+                    tcp::SocketBuffer::new(vec![0u8; 128 * 1024]),
+                    tcp::SocketBuffer::new(vec![0u8; 128 * 1024]),
+                );
+                s.listen(9000).unwrap();
+                handles.push(sockets.add(s));
+            }
+            let mut client_udp: Option<SocketAddr> = None;
+            let mut rx_buf = [0u8; MAX_WG_PACKET];
+            let mut scratch = [0u8; MAX_WG_PACKET];
+            let mut echo_buf = vec![0u8; 32 * 1024];
+
+            loop {
+                let _ = iface.poll(smol_now(epoch), &mut dev, &mut sockets);
+                for &h in &handles {
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    let free = s.send_capacity().saturating_sub(s.send_queue());
+                    if s.can_recv() && free > 0 {
+                        let cap = free.min(echo_buf.len());
+                        if let Ok(n) = s.recv_slice(&mut echo_buf[..cap]) {
+                            if n > 0 {
+                                let written = s.send_slice(&echo_buf[..n]).unwrap_or(0);
+                                assert_eq!(written, n);
+                            }
+                        }
+                    } else if !s.may_recv() && !s.can_recv() && s.state() == TcpState::CloseWait {
+                        s.close();
+                    }
+                }
+                let _ = iface.poll(smol_now(epoch), &mut dev, &mut sockets);
+                while let Some(pkt) = dev.tx_queue.pop_front() {
+                    if let Some(dst) = client_udp {
+                        if let TunnResult::WriteToNetwork(enc) =
+                            tunn.encapsulate(&pkt, &mut scratch)
+                        {
+                            let _ = srv_udp.send_to(enc, dst).await;
+                        }
+                    }
+                }
+                tokio::select! {
+                    _ = srv_stop_c.notified() => break,
+                    _ = time::sleep(Duration::from_millis(2)) => {}
+                    r = srv_udp.recv_from(&mut rx_buf) => {
+                        if let Ok((n, src)) = r {
+                            client_udp = Some(src);
+                            let mut res = tunn.decapsulate(Some(src.ip()), &rx_buf[..n], &mut scratch);
+                            loop {
+                                match res {
+                                    TunnResult::WriteToNetwork(pkt) => {
+                                        let _ = srv_udp.send_to(pkt, src).await;
+                                        res = tunn.decapsulate(None, &[], &mut scratch);
+                                    }
+                                    TunnResult::WriteToTunnelV4(ip_pkt, _) => {
+                                        dev.rx_queue.push_back(ip_pkt.to_vec());
+                                        break;
+                                    }
+                                    _ => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        let conf = ParsedConf {
+            name: "loopback-test".to_string(),
+            fingerprint: "0123456789abcdef".to_string(),
+            private_key: b64_encode(cli_secret.as_bytes()),
+            public_key: b64_encode(srv_pub.as_bytes()),
+            preshared_key: String::new(),
+            endpoint: srv_addr.to_string(),
+            wg_ipv4: Ipv4Addr::new(10, 99, 0, 2),
+            dns_ipv4: Some(Ipv4Addr::new(10, 99, 0, 1)),
+            mtu: 1380,
+            keepalive: 25,
+        };
+        let tunnel = UserspaceTunnel::spawn(conf, 1).unwrap();
+        time::sleep(Duration::from_millis(120)).await;
+
+        let target = SocketAddrV4::new(Ipv4Addr::new(10, 99, 0, 1), 9000);
+        let n_streams = 6usize;
+        let payload_len = 512 * 1024usize;
+        let mut join_set = Vec::new();
+        for sid in 0..n_streams {
+            let tun = Arc::clone(&tunnel);
+            join_set.push(tokio::spawn(async move {
+                let stream = tun
+                    .connect(target)
+                    .await
+                    .map_err(|e| format!("stream {sid} connect: {e}"))?;
+                let (mut rd, mut wr) = tokio::io::split(stream);
+                let expected: Vec<u8> = (0..payload_len)
+                    .map(|i| (((sid * 37) + i) % 251) as u8)
+                    .collect();
+                let to_send = expected.clone();
+                let writer = tokio::spawn(async move {
+                    wr.write_all(&to_send).await?;
+                    wr.shutdown().await?;
+                    Ok::<(), io::Error>(())
+                });
+                let mut got = Vec::with_capacity(payload_len);
+                let mut buf = [0u8; 16 * 1024];
+                loop {
+                    let n = time::timeout(Duration::from_secs(12), rd.read(&mut buf))
+                        .await
+                        .map_err(|_| {
+                            format!(
+                                "stream {sid} read timeout at {}/{payload_len} bytes",
+                                got.len()
+                            )
+                        })?
+                        .map_err(|e| format!("stream {sid} read err: {e}"))?;
+                    if n == 0 {
+                        break;
+                    }
+                    got.extend_from_slice(&buf[..n]);
+                }
+                writer
+                    .await
+                    .unwrap()
+                    .map_err(|e| format!("stream {sid} write err: {e}"))?;
+                if got.len() != expected.len() {
+                    return Err(format!(
+                        "stream {sid} length mismatch: got {} expected {}",
+                        got.len(),
+                        expected.len()
+                    ));
+                }
+                if let Some(pos) = got.iter().zip(expected.iter()).position(|(a, b)| a != b) {
+                    return Err(format!(
+                        "stream {sid} byte mismatch at {pos}: got {} expected {}",
+                        got[pos], expected[pos]
+                    ));
+                }
+                Ok::<(), String>(())
+            }));
+        }
+
+        let mut failures = Vec::new();
+        for h in join_set {
+            if let Err(msg) = h.await.unwrap() {
+                failures.push(msg);
+            }
+        }
+        tunnel.shutdown();
+        srv_stop.notify_one();
+        let _ = peer_task.await;
+        assert!(
+            failures.is_empty(),
+            "Concurrent upload integrity failed: {failures:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn rapid_connect_drop_churn_never_hits_handle_aba() {
+        use tokio::io::AsyncReadExt;
+
+        let cli_secret = StaticSecret::from([0x33u8; 32]);
+        let cli_pub = PublicKey::from(&cli_secret);
+        let srv_secret = StaticSecret::from([0x44u8; 32]);
+        let srv_pub = PublicKey::from(&srv_secret);
+
+        let srv_udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let srv_addr = srv_udp.local_addr().unwrap();
+        let srv_stop = Arc::new(Notify::new());
+        let srv_stop_c = Arc::clone(&srv_stop);
+
+        let peer_task = tokio::spawn(async move {
+            let mut tunn = Tunn::new(srv_secret, cli_pub, None, None, 3, None);
+            let epoch = StdInstant::now();
+            let mut dev = VirtualDevice::new(1380);
+            let mut icfg = IfaceConfig::new(HardwareAddress::Ip);
+            icfg.random_seed = 0xabcd_ef01;
+            let mut iface = Interface::new(icfg, &mut dev, smol_now(epoch));
+            iface.update_ip_addrs(|a| {
+                let _ = a.push(IpCidr::new(IpAddress::v4(10, 99, 1, 1), 24));
+            });
+            let mut sockets = SocketSet::new(Vec::new());
+            let mut handles = Vec::new();
+            for _ in 0..72 {
+                let mut s = tcp::Socket::new(
+                    tcp::SocketBuffer::new(vec![0u8; 4 * 1024]),
+                    tcp::SocketBuffer::new(vec![0u8; 4 * 1024]),
+                );
+                s.listen(9001).unwrap();
+                handles.push(sockets.add(s));
+            }
+            let mut client_udp: Option<SocketAddr> = None;
+            let mut rx_buf = [0u8; MAX_WG_PACKET];
+            let mut scratch = [0u8; MAX_WG_PACKET];
+            let mut tmp = [0u8; 1024];
+
+            loop {
+                let _ = iface.poll(smol_now(epoch), &mut dev, &mut sockets);
+                for &h in &handles {
+                    let s = sockets.get_mut::<tcp::Socket>(h);
+                    if s.can_recv() && s.can_send() {
+                        if let Ok(n) = s.recv_slice(&mut tmp) {
+                            if n > 0 {
+                                let _ = s.send_slice(&tmp[..n]);
+                                s.close();
+                            }
+                        }
+                    } else if s.state() == TcpState::Closed {
+                        let _ = s.listen(9001);
+                    }
+                }
+                let _ = iface.poll(smol_now(epoch), &mut dev, &mut sockets);
+                while let Some(pkt) = dev.tx_queue.pop_front() {
+                    if let Some(dst) = client_udp {
+                        if let TunnResult::WriteToNetwork(enc) =
+                            tunn.encapsulate(&pkt, &mut scratch)
+                        {
+                            let _ = srv_udp.send_to(enc, dst).await;
+                        }
+                    }
+                }
+                tokio::select! {
+                    _ = srv_stop_c.notified() => break,
+                    _ = time::sleep(Duration::from_millis(2)) => {}
+                    r = srv_udp.recv_from(&mut rx_buf) => {
+                        if let Ok((n, src)) = r {
+                            client_udp = Some(src);
+                            let mut res = tunn.decapsulate(Some(src.ip()), &rx_buf[..n], &mut scratch);
+                            loop {
+                                match res {
+                                    TunnResult::WriteToNetwork(pkt) => {
+                                        let _ = srv_udp.send_to(pkt, src).await;
+                                        res = tunn.decapsulate(None, &[], &mut scratch);
+                                    }
+                                    TunnResult::WriteToTunnelV4(ip_pkt, _) => {
+                                        dev.rx_queue.push_back(ip_pkt.to_vec());
+                                        break;
+                                    }
+                                    _ => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        let conf = ParsedConf {
+            name: "churn-test".to_string(),
+            fingerprint: "fedcba9876543210".to_string(),
+            private_key: b64_encode(cli_secret.as_bytes()),
+            public_key: b64_encode(srv_pub.as_bytes()),
+            preshared_key: String::new(),
+            endpoint: srv_addr.to_string(),
+            wg_ipv4: Ipv4Addr::new(10, 99, 1, 2),
+            dns_ipv4: Some(Ipv4Addr::new(10, 99, 1, 1)),
+            mtu: 1380,
+            keepalive: 25,
+        };
+        let tunnel = UserspaceTunnel::spawn(conf, 2).unwrap();
+        time::sleep(Duration::from_millis(120)).await;
+
+        let target = SocketAddrV4::new(Ipv4Addr::new(10, 99, 1, 1), 9001);
+        let mut tasks = Vec::new();
+        for w in 0..8usize {
+            let tun = Arc::clone(&tunnel);
+            tasks.push(tokio::spawn(async move {
+                for i in 0..8usize {
+                    let mut stream = tun
+                        .connect(target)
+                        .await
+                        .map_err(|e| format!("worker {w} iter {i} connect failed: {e}"))?;
+                    let msg = format!("ping-{w}-{i}");
+                    stream
+                        .write_all(msg.as_bytes())
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let mut got = Vec::new();
+                    let mut buf = [0u8; 64];
+                    loop {
+                        let n = time::timeout(Duration::from_secs(5), stream.read(&mut buf))
+                            .await
+                            .map_err(|_| format!("worker {w} iter {i} read timeout"))?
+                            .map_err(|e| e.to_string())?;
+                        if n == 0 {
+                            break;
+                        }
+                        got.extend_from_slice(&buf[..n]);
+                    }
+                    if got != msg.as_bytes() {
+                        return Err(format!("worker {w} iter {i} mismatch: got {got:?}"));
+                    }
+                    drop(stream);
+                }
+                Ok::<(), String>(())
+            }));
+        }
+
+        let mut errs = Vec::new();
+        for t in tasks {
+            if let Err(e) = t.await.unwrap() {
+                errs.push(e);
+            }
+        }
+        tunnel.shutdown();
+        srv_stop.notify_one();
+        let _ = peer_task.await;
+        assert!(errs.is_empty(), "Churn test failed: {errs:?}");
     }
 }

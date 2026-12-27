@@ -2,6 +2,19 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.0.2] (2026-12-27)
+
+### Fixed
+
+* **Userspace TCP socket lifecycle & high-concurrency stability**: Guards `Write`/`Shutdown`/`DropStream` commands with monotonic `conn_id` checks to prevent `SocketHandle` ABA reuse races, retains closing handles until `smoltcp` completes teardown so `SocketSet` never leaks under churn, and widens userspace TCP buffers (`256 KiB` RX/TX) and per-tunnel socket capacity (`1024`) with concurrent upload and churn integration tests.
+* **DNS resilience & WireGuard handshake recovery**: Extends DNS cache TTL to 300s with 30-minute stale-entry fallback on transient upstream DNS lookup failures, bounds per-tick UDP/command batching cleanly, and initiates a proactive WireGuard handshake on `update_timers` errors when `PersistentKeepalive` is configured.
+* **Multi-file `.conf` upload & `wg syncconf` keepalive clearing**: Snapshots `FileList` before clearing file inputs in the Web UI and emits `PersistentKeepalive = 0` so `wg syncconf` properly disables keepalive on existing peers.
+
+### Added
+
+* **Shared `PrivateKey` across distinct WireGuard endpoints**: Permits configs sharing the same `PrivateKey` when connecting to distinct endpoints (for example Surfshark or Mullvad multi-server profiles).
+* **Web UI upgrades**: Adopts a crisp light-minimal default theme with dark mode toggle, adds tunnel search, Probed Only filter, Clear All, Keepalive selector, Reload banner, and VI/EN language toggle.
+
 ## [2.0.1] (2026-12-25)
 
 ### Added

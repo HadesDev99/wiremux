@@ -2,7 +2,7 @@
 
 [package]
 name = "wiremux-desktop"
-version = "2.0.1"
+version = "2.0.2"
 description = "WireMux native desktop application for macOS and Windows"
 edition = "2021"
 rust-version = "1.91"

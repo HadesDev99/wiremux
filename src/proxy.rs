@@ -28,7 +28,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 const RELAY_BUF_SIZE: usize = 16 * 1024;
-const DNS_CACHE_TTL: Duration = Duration::from_secs(60);
+const DNS_CACHE_TTL: Duration = Duration::from_secs(300);
+const DNS_STALE_TTL: Duration = Duration::from_secs(1800);
 const DNS_CACHE_MAX_ENTRIES: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -343,6 +344,7 @@ pub fn is_blocked_ipv4(ip: Ipv4Addr) -> bool {
 struct DnsCacheEntry {
     ips: Vec<Ipv4Addr>,
     expires_at: Instant,
+    stale_until: Instant,
 }
 
 struct DnsCache {
@@ -366,6 +368,16 @@ impl DnsCache {
         }
     }
 
+    fn get_stale(&self, host: &str) -> Option<Vec<Ipv4Addr>> {
+        let guard = self.map.read().ok()?;
+        let entry = guard.0.get(host)?;
+        if Instant::now() < entry.stale_until {
+            Some(entry.ips.clone())
+        } else {
+            None
+        }
+    }
+
     fn put(&self, host: String, ips: Vec<Ipv4Addr>) {
         if let Ok(mut guard) = self.map.write() {
             let (map, order) = &mut *guard;
@@ -379,11 +391,13 @@ impl DnsCache {
                 }
                 order.push_back(host.clone());
             }
+            let now = Instant::now();
             map.insert(
                 host,
                 DnsCacheEntry {
                     ips,
-                    expires_at: Instant::now() + DNS_CACHE_TTL,
+                    expires_at: now + DNS_CACHE_TTL,
+                    stale_until: now + DNS_STALE_TTL,
                 },
             );
         }
@@ -555,29 +569,51 @@ async fn resolve_safe_ipv4(
         cached
     } else if let PortBackend::Userspace(tunn) = backend.clone() {
         if use_tunnel_dns {
-            let resolved = tunn
-                .resolve_ipv4(trimmed)
-                .await
-                .map_err(|_| ResolveError::Failed)?;
-            let mut found_v4: Vec<Ipv4Addr> = Vec::new();
-            for v in resolved {
-                if state.is_dest_blocked(v) {
-                    return Err(ResolveError::Blocked);
+            match tunn.resolve_ipv4(trimmed).await {
+                Ok(resolved) => {
+                    let mut found_v4: Vec<Ipv4Addr> = Vec::new();
+                    for v in resolved {
+                        if state.is_dest_blocked(v) {
+                            return Err(ResolveError::Blocked);
+                        }
+                        if !found_v4.contains(&v) {
+                            found_v4.push(v);
+                        }
+                    }
+                    if found_v4.is_empty() {
+                        state
+                            .dns
+                            .get_stale(&cache_key)
+                            .ok_or(ResolveError::Failed)?
+                    } else {
+                        state.dns.put(cache_key, found_v4.clone());
+                        found_v4
+                    }
                 }
-                if !found_v4.contains(&v) {
-                    found_v4.push(v);
-                }
+                Err(_) => state
+                    .dns
+                    .get_stale(&cache_key)
+                    .ok_or(ResolveError::Failed)?,
             }
-            if found_v4.is_empty() {
-                return Err(ResolveError::Failed);
-            }
-            state.dns.put(cache_key, found_v4.clone());
-            found_v4
         } else {
-            resolve_host_ipv4(state, trimmed, port, cache_key).await?
+            match resolve_host_ipv4(state, trimmed, port, cache_key.clone()).await {
+                Ok(ips) => ips,
+                Err(ResolveError::Blocked) => return Err(ResolveError::Blocked),
+                Err(ResolveError::Failed) => state
+                    .dns
+                    .get_stale(&cache_key)
+                    .ok_or(ResolveError::Failed)?,
+            }
         }
     } else {
-        resolve_host_ipv4(state, trimmed, port, cache_key).await?
+        match resolve_host_ipv4(state, trimmed, port, cache_key.clone()).await {
+            Ok(ips) => ips,
+            Err(ResolveError::Blocked) => return Err(ResolveError::Blocked),
+            Err(ResolveError::Failed) => state
+                .dns
+                .get_stale(&cache_key)
+                .ok_or(ResolveError::Failed)?,
+        }
     };
 
     for v in &ips {
@@ -955,13 +991,15 @@ async fn handle_http(
                 return Ok(());
             }
             Err(ResolveError::Failed) => {
+                eprintln!("wiremux proxy: 502 DNS resolution failed for {host}:{port}");
                 write_http_status(&mut client, "502 Bad Gateway", "").await;
                 return Ok(());
             }
         };
         let mut upstream = match connect_upstream(&backend, target).await {
             Ok(s) => s,
-            Err(_) => {
+            Err(err) => {
+                eprintln!("wiremux proxy: 502 upstream connect failed for {host}:{port}: {err}");
                 write_http_status(&mut client, "502 Bad Gateway", "").await;
                 return Ok(());
             }
@@ -2049,5 +2087,32 @@ mod tests {
         let mut r5 = [0u8; 32];
         let n5 = c_s5.read(&mut r5).await.unwrap();
         assert_eq!(&r5[..n5], b"ok-noauth-s5");
+    }
+
+    #[test]
+    fn test_dns_cache_stale_fallback() {
+        let cache = DnsCache::new();
+        let key = "wg:1.2.3.4:51820:muse.ai".to_string();
+        let ip = Ipv4Addr::new(104, 18, 1, 2);
+        cache.put(key.clone(), vec![ip]);
+        assert_eq!(cache.get(&key), Some(vec![ip]));
+
+        // Simulate fresh TTL expiry while remaining inside the stale fallback window.
+        {
+            let mut guard = cache.map.write().unwrap();
+            let entry = guard.0.get_mut(&key).unwrap();
+            entry.expires_at = Instant::now() - Duration::from_secs(1);
+            entry.stale_until = Instant::now() + Duration::from_secs(60);
+        }
+        assert_eq!(cache.get(&key), None);
+        assert_eq!(cache.get_stale(&key), Some(vec![ip]));
+
+        // After stale_until also expires, get_stale returns None.
+        {
+            let mut guard = cache.map.write().unwrap();
+            let entry = guard.0.get_mut(&key).unwrap();
+            entry.stale_until = Instant::now() - Duration::from_secs(1);
+        }
+        assert_eq!(cache.get_stale(&key), None);
     }
 }
