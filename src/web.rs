@@ -4,23 +4,28 @@
 //! compiled into the binary (`ui/index.html`) plus JSON control and telemetry endpoints
 //! for both `wiremux run --web`, Linux `wiremux up --web`, and the Tauri Desktop wrapper.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex, RwLock, Semaphore};
 use tokio::time::timeout;
 
+use crate::cdp::shutdown_all_browsers;
 use crate::config::{
-    allocate_slots, decode_base64, is_safe_cred, json_escape, parse_port_map_json, parse_wg_conf,
-    serialize_port_map_json, BASE_PORT,
+    allocate_slots, decode_base64, encode_base64, is_safe_cred, json_escape, parse_port_map_json,
+    parse_wg_conf, serialize_port_map_json, BASE_PORT,
 };
 use crate::proxy::{ct_eq, AuthPolicy, EmbeddedRuntime, Ipv4Cidr, LiveTunnelInfo};
+use crate::vpn::{
+    extract_endpoint_host_from_conf, ConnectRequest, PatchAccountRequest, VpnManager,
+};
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
 const MAX_REQ_BYTES: usize = 96 * 1024;
@@ -38,6 +43,7 @@ pub struct ManagedConfig {
     pub allow_ips: Vec<String>,
     pub keepalive: i32,
     pub state_file: Option<PathBuf>,
+    pub vpn_dir: Option<PathBuf>,
 }
 
 impl Default for ManagedConfig {
@@ -52,6 +58,7 @@ impl Default for ManagedConfig {
             allow_ips: Vec::new(),
             keepalive: -1,
             state_file: None,
+            vpn_dir: None,
         }
     }
 }
@@ -73,6 +80,47 @@ impl ManagedController {
 
     pub fn config(&self) -> &ManagedConfig {
         &self.cfg
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.runtime.is_some()
+    }
+
+    pub fn resolve_vpn_dir(&self) -> PathBuf {
+        if let Some(ref d) = self.cfg.vpn_dir {
+            return d.clone();
+        }
+        if let Some(ref sf) = self.cfg.state_file {
+            if let Some(parent) = sf.parent() {
+                return parent.join("vpn");
+            }
+        }
+        self.cfg.confs_dir.join(".wiremux-vpn")
+    }
+
+    pub fn collect_existing_endpoints(&self) -> HashSet<String> {
+        let mut out = HashSet::new();
+        for fname in self.list_conf_files() {
+            let fp = self.cfg.confs_dir.join(&fname);
+            if let Ok(txt) = fs::read_to_string(&fp) {
+                let stem = fp.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                if let Some(h) = extract_endpoint_host_from_conf(&txt, stem) {
+                    out.insert(h);
+                }
+            }
+        }
+        out
+    }
+
+    pub async fn reload_if_running(&mut self) -> Result<bool, String> {
+        if self.runtime.is_none() {
+            return Ok(false);
+        }
+        self.stop_tunnels().await;
+        if !self.list_conf_files().is_empty() {
+            self.start_tunnels().await?;
+        }
+        Ok(true)
     }
 
     pub fn persist_config(&self) {
@@ -312,7 +360,10 @@ pub struct DaemonWebSnapshot {
 }
 
 pub enum WebBackend {
-    Managed(Arc<Mutex<ManagedController>>),
+    Managed {
+        ctrl: Arc<Mutex<ManagedController>>,
+        vpn: Arc<VpnManager>,
+    },
     Daemon {
         snapshot: Arc<RwLock<DaemonWebSnapshot>>,
         auth: Arc<RwLock<AuthPolicy>>,
@@ -322,12 +373,17 @@ pub enum WebBackend {
 
 pub struct WebHandle {
     pub local_addr: SocketAddr,
+    backend: Arc<WebBackend>,
     stop_tx: oneshot::Sender<()>,
     task: tokio::task::JoinHandle<()>,
 }
 
 impl WebHandle {
     pub async fn shutdown(self) {
+        if let WebBackend::Managed { vpn, .. } = self.backend.as_ref() {
+            vpn.cancel_all_sessions();
+        }
+        shutdown_all_browsers();
         let _ = self.stop_tx.send(());
         let _ = self.task.await;
     }
@@ -339,9 +395,14 @@ pub async fn spawn_managed_web(
     controller: Arc<Mutex<ManagedController>>,
     bearer_token: Option<String>,
 ) -> Result<WebHandle, String> {
+    let vpn_dir = controller.lock().await.resolve_vpn_dir();
+    let vpn = VpnManager::new(vpn_dir, Arc::clone(&controller));
     spawn_web_server(
         bind_addr,
-        Arc::new(WebBackend::Managed(controller)),
+        Arc::new(WebBackend::Managed {
+            ctrl: controller,
+            vpn,
+        }),
         bearer_token,
     )
     .await
@@ -379,6 +440,7 @@ async fn spawn_web_server(
         .map_err(|e| format!("Failed reading Web UI local_addr: {e}"))?;
     let (stop_tx, mut stop_rx) = oneshot::channel::<()>();
     let tok = Arc::new(bearer_token);
+    let backend_ret = Arc::clone(&backend);
     let task = tokio::spawn(async move {
         loop {
             tokio::select! {
@@ -400,6 +462,7 @@ async fn spawn_web_server(
     });
     Ok(WebHandle {
         local_addr,
+        backend: backend_ret,
         stop_tx,
         task,
     })
@@ -500,6 +563,7 @@ async fn send_response(
         404 => "Not Found",
         405 => "Method Not Allowed",
         408 => "Request Timeout",
+        409 => "Conflict",
         413 => "Payload Too Large",
         431 => "Request Header Fields Too Large",
         _ => "Internal Server Error",
@@ -609,7 +673,7 @@ async fn handle_http_conn(
         }
     } else {
         let (allowed_ip, authed) = match backend.as_ref() {
-            WebBackend::Managed(ctrl) => {
+            WebBackend::Managed { ctrl, .. } => {
                 let g = ctrl.lock().await;
                 let ip_ok = if g.cfg.allow_ips.is_empty() {
                     true
@@ -671,7 +735,8 @@ async fn handle_http_conn(
         }
     }
 
-    if req.method == "POST" && req.headers.get("x-wiremux-action").map(String::as_str) != Some("1")
+    if matches!(req.method.as_str(), "POST" | "PATCH" | "DELETE")
+        && req.headers.get("x-wiremux-action").map(String::as_str) != Some("1")
     {
         send_response(
             &mut stream,
@@ -707,7 +772,7 @@ async fn handle_http_conn(
             .await;
         }
         ("POST", "/api/config") => match backend.as_ref() {
-            WebBackend::Managed(ctrl) => match parse_json_object(&req.body) {
+            WebBackend::Managed { ctrl, .. } => match parse_json_object(&req.body) {
                 Ok(map) => {
                     let res = ctrl.lock().await.update_config(&map);
                     match res {
@@ -743,7 +808,7 @@ async fn handle_http_conn(
             }
         },
         ("POST", "/api/start") => match backend.as_ref() {
-            WebBackend::Managed(ctrl) => match ctrl.lock().await.start_tunnels().await {
+            WebBackend::Managed { ctrl, .. } => match ctrl.lock().await.start_tunnels().await {
                 Ok(n) => {
                     send_response(
                         &mut stream,
@@ -770,7 +835,7 @@ async fn handle_http_conn(
             }
         },
         ("POST", "/api/stop") => match backend.as_ref() {
-            WebBackend::Managed(ctrl) => {
+            WebBackend::Managed { ctrl, .. } => {
                 ctrl.lock().await.stop_tunnels().await;
                 send_response(
                     &mut stream,
@@ -793,7 +858,7 @@ async fn handle_http_conn(
             }
         },
         ("POST", "/api/reload") => match backend.as_ref() {
-            WebBackend::Managed(ctrl) => {
+            WebBackend::Managed { ctrl, .. } => {
                 let mut g = ctrl.lock().await;
                 g.stop_tunnels().await;
                 match g.start_tunnels().await {
@@ -824,7 +889,7 @@ async fn handle_http_conn(
             }
         },
         ("POST", "/api/upload") => match backend.as_ref() {
-            WebBackend::Managed(ctrl) => match parse_json_object(&req.body) {
+            WebBackend::Managed { ctrl, .. } => match parse_json_object(&req.body) {
                 Ok(map) => {
                     let fname = map.get("filename").map(String::as_str).unwrap_or("");
                     let content = map.get("content").map(String::as_str).unwrap_or("");
@@ -861,11 +926,14 @@ async fn handle_http_conn(
             }
         },
         ("POST", "/api/delete") => match backend.as_ref() {
-            WebBackend::Managed(ctrl) => match parse_json_object(&req.body) {
+            WebBackend::Managed { ctrl, vpn } => match parse_json_object(&req.body) {
                 Ok(map) => {
                     let fname = map.get("filename").map(String::as_str).unwrap_or("");
                     match ctrl.lock().await.delete_conf(fname) {
                         Ok(()) => {
+                            if let Ok(clean) = sanitize_conf_filename(fname) {
+                                vpn.unlink_conf(&clean);
+                            }
                             send_response(
                                 &mut stream,
                                 200,
@@ -910,6 +978,9 @@ async fn handle_http_conn(
             )
             .await;
         }
+        (m, p) if p.starts_with("/api/vpn/") => {
+            handle_vpn_route(&mut stream, m, p, &req.query, &req.body, &backend).await;
+        }
         _ => {
             send_response(
                 &mut stream,
@@ -925,20 +996,413 @@ async fn handle_http_conn(
     Ok(())
 }
 
+fn parse_json_value(body: &str) -> Result<Value, String> {
+    if body.trim().is_empty() {
+        return Ok(Value::Object(serde_json::Map::new()));
+    }
+    serde_json::from_str(body).map_err(|e| format!("Invalid JSON payload: {e}"))
+}
+
+fn json_str_list(v: &Value, key: &str) -> Vec<String> {
+    v.get(key)
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn query_bool(query: &str, key: &str, default_val: bool) -> bool {
+    match query_param(query, key) {
+        Some("1") | Some("true") | Some("yes") => true,
+        Some("0") | Some("false") | Some("no") => false,
+        _ => default_val,
+    }
+}
+
+async fn send_json(stream: &mut TcpStream, status: u16, val: &Value) {
+    let body = serde_json::to_string(val).unwrap_or_else(|_| "{}".to_string());
+    send_response(stream, status, "application/json; charset=utf-8", "", &body).await;
+}
+
+async fn handle_vpn_route(
+    stream: &mut TcpStream,
+    method: &str,
+    path: &str,
+    query: &str,
+    body: &str,
+    backend: &WebBackend,
+) {
+    let WebBackend::Managed { ctrl, vpn } = backend else {
+        send_response(
+            stream,
+            403,
+            "text/plain; charset=utf-8",
+            "",
+            "VPN account management is only available in Desktop and interactive run --web mode",
+        )
+        .await;
+        return;
+    };
+
+    let vpn_snapshot = async || {
+        let g = ctrl.lock().await;
+        let tunnels = g.runtime.as_ref().map(|r| r.snapshot()).unwrap_or_default();
+        let conf_files = g.list_conf_files();
+        let exit_ips = g.exit_ips.clone();
+        drop(g);
+        let (accounts, conf_links) = vpn.list_public_snapshot(&tunnels, &exit_ips, &conf_files);
+        serde_json::json!({
+            "ok": true,
+            "vpn_login_available": VpnManager::login_available(),
+            "vpn_accounts": accounts,
+            "conf_links": conf_links,
+        })
+    };
+
+    match (method, path) {
+        ("GET", "/api/vpn/accounts") => {
+            send_json(stream, 200, &vpn_snapshot().await).await;
+        }
+        ("POST", "/api/vpn/connect") => {
+            let v = match parse_json_value(body) {
+                Ok(v) => v,
+                Err(e) => {
+                    send_response(stream, 400, "text/plain; charset=utf-8", "", &e).await;
+                    return;
+                }
+            };
+            let px_obj = v.get("proxy").and_then(Value::as_object);
+            let req = ConnectRequest {
+                provider: v
+                    .get("provider")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                label: v
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                account_id: v
+                    .get("account_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                auto_count: v.get("auto_count").and_then(Value::as_u64).unwrap_or(0) as usize,
+                countries: json_str_list(&v, "countries"),
+                keepalive: v.get("keepalive").and_then(Value::as_i64).map(|k| k as i32),
+                timeout_secs: v.get("timeout").and_then(Value::as_u64).unwrap_or(300),
+                proxy_mode: v
+                    .get("proxy_mode")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                proxy_server: px_obj
+                    .and_then(|o| o.get("server"))
+                    .and_then(Value::as_str)
+                    .or_else(|| v.get("proxy_server").and_then(Value::as_str))
+                    .unwrap_or("")
+                    .to_string(),
+                proxy_user: px_obj
+                    .and_then(|o| o.get("username"))
+                    .and_then(Value::as_str)
+                    .or_else(|| v.get("proxy_user").and_then(Value::as_str))
+                    .unwrap_or("")
+                    .to_string(),
+                proxy_pass: px_obj
+                    .and_then(|o| o.get("password"))
+                    .and_then(Value::as_str)
+                    .or_else(|| v.get("proxy_pass").and_then(Value::as_str))
+                    .unwrap_or("")
+                    .to_string(),
+                save_proxy: v
+                    .get("save_proxy")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            };
+            match vpn.start_connect(req).await {
+                Ok(sess) => {
+                    send_json(stream, 200, &serde_json::to_value(sess).unwrap_or_default()).await;
+                }
+                Err(e) => {
+                    send_response(stream, 400, "text/plain; charset=utf-8", "", &e).await;
+                }
+            }
+        }
+        ("GET", p)
+            if p == "/api/vpn/connect/status" || p.starts_with("/api/vpn/connect/status/") =>
+        {
+            let sid = if let Some(rest) = p.strip_prefix("/api/vpn/connect/status/") {
+                rest
+            } else {
+                query_param(query, "id").unwrap_or("")
+            };
+            let Some(sess) = vpn.get_connect_status(sid) else {
+                send_response(
+                    stream,
+                    404,
+                    "text/plain; charset=utf-8",
+                    "",
+                    "Session not found",
+                )
+                .await;
+                return;
+            };
+            send_json(stream, 200, &serde_json::to_value(sess).unwrap_or_default()).await;
+        }
+        ("POST", "/api/vpn/connect/cancel") => {
+            let v = parse_json_value(body).unwrap_or(Value::Null);
+            let sid = v
+                .get("session_id")
+                .and_then(Value::as_str)
+                .or_else(|| query_param(query, "id"))
+                .unwrap_or("");
+            let cancelled = vpn.cancel_connect(sid);
+            send_json(
+                stream,
+                200,
+                &serde_json::json!({ "ok": cancelled, "status": "cancelled" }),
+            )
+            .await;
+        }
+        ("POST", "/api/vpn/sync-all") => {
+            let v = parse_json_value(body).unwrap_or(Value::Null);
+            let ids = json_str_list(&v, "ids");
+            let res = vpn.sync_all(ids).await;
+            let mut snap = vpn_snapshot().await;
+            if let Some(obj) = snap.as_object_mut() {
+                obj.insert("synced_count".into(), res.synced_count.into());
+                obj.insert("ok_count".into(), res.ok_count.into());
+                obj.insert("reauth_count".into(), res.reauth_count.into());
+                obj.insert("error_count".into(), res.error_count.into());
+            }
+            send_json(stream, 200, &snap).await;
+        }
+        ("POST", "/api/vpn/batch-delete") => {
+            let v = match parse_json_value(body) {
+                Ok(v) => v,
+                Err(e) => {
+                    send_response(stream, 400, "text/plain; charset=utf-8", "", &e).await;
+                    return;
+                }
+            };
+            let ids = json_str_list(&v, "ids");
+            let delete_confs = v
+                .get("delete_confs")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let revoke = v
+                .get("revoke_remote_keys")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let res = vpn.batch_delete_accounts(ids, delete_confs, revoke).await;
+            let mut snap = vpn_snapshot().await;
+            if let Some(obj) = snap.as_object_mut() {
+                obj.insert("deleted_accounts".into(), res.deleted_accounts.into());
+                obj.insert("deleted_confs".into(), res.deleted_confs.into());
+                obj.insert("revoked_keys".into(), res.revoked_keys.into());
+                obj.insert(
+                    "skipped_busy".into(),
+                    serde_json::to_value(res.skipped_busy).unwrap_or(Value::Array(Vec::new())),
+                );
+                obj.insert("reloaded".into(), res.reloaded.into());
+            }
+            send_json(stream, 200, &snap).await;
+        }
+        _ => {
+            let Some(rest) = path.strip_prefix("/api/vpn/accounts/") else {
+                send_response(stream, 404, "text/plain; charset=utf-8", "", "Not found").await;
+                return;
+            };
+            let (vid, sub) = match rest.split_once('/') {
+                Some((id, tail)) => (id, tail),
+                None => (rest, ""),
+            };
+            if vid.is_empty() {
+                send_response(stream, 404, "text/plain; charset=utf-8", "", "Not found").await;
+                return;
+            }
+
+            match (method, sub) {
+                ("POST", "generate") => {
+                    let v = match parse_json_value(body) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            send_response(stream, 400, "text/plain; charset=utf-8", "", &e).await;
+                            return;
+                        }
+                    };
+                    let count = v.get("count").and_then(Value::as_u64).unwrap_or(1) as usize;
+                    let countries = json_str_list(&v, "countries");
+                    let keepalive = v.get("keepalive").and_then(Value::as_i64).map(|k| k as i32);
+                    match vpn
+                        .generate_for_account(vid, count, countries, keepalive)
+                        .await
+                    {
+                        Ok(res) => {
+                            let mut snap = vpn_snapshot().await;
+                            if let Some(obj) = snap.as_object_mut() {
+                                obj.insert("ok".into(), res.ok.into());
+                                obj.insert("needs_reauth".into(), res.needs_reauth.into());
+                                obj.insert("proxy_error".into(), res.proxy_error.into());
+                                obj.insert("added_count".into(), res.added_count.into());
+                                obj.insert(
+                                    "added_files".into(),
+                                    serde_json::to_value(res.added_files).unwrap_or_default(),
+                                );
+                                obj.insert("reloaded".into(), res.reloaded.into());
+                                obj.insert("error".into(), res.error.into());
+                                obj.insert(
+                                    "errors".into(),
+                                    serde_json::to_value(res.errors).unwrap_or_default(),
+                                );
+                            }
+                            send_json(stream, 200, &snap).await;
+                        }
+                        Err(e) => {
+                            let code = if e.contains("not found") { 404 } else { 400 };
+                            send_response(stream, code, "text/plain; charset=utf-8", "", &e).await;
+                        }
+                    }
+                }
+                ("POST", "sync") => match vpn.sync_account(vid).await {
+                    Ok(res) => {
+                        let mut snap = vpn_snapshot().await;
+                        if let Some(obj) = snap.as_object_mut() {
+                            obj.insert("ok".into(), res.ok.into());
+                            obj.insert("needs_reauth".into(), res.needs_reauth.into());
+                            obj.insert("proxy_error".into(), res.proxy_error.into());
+                            obj.insert("refreshed".into(), res.refreshed.into());
+                            obj.insert("error".into(), res.error.into());
+                        }
+                        send_json(stream, 200, &snap).await;
+                    }
+                    Err(e) => {
+                        let code = if e.contains("not found") { 404 } else { 400 };
+                        send_response(stream, code, "text/plain; charset=utf-8", "", &e).await;
+                    }
+                },
+                ("PATCH", "") | ("POST", "update") => {
+                    let v = match parse_json_value(body) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            send_response(stream, 400, "text/plain; charset=utf-8", "", &e).await;
+                            return;
+                        }
+                    };
+                    let px_obj = v.get("proxy").and_then(Value::as_object);
+                    let req = PatchAccountRequest {
+                        label: v
+                            .get("label")
+                            .and_then(Value::as_str)
+                            .map(ToString::to_string),
+                        subscription_expires_at: v.get("subscription_expires_at").cloned(),
+                        clear_subscription_expires_at: v
+                            .get("clear_subscription_expires_at")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        subscription_note: v
+                            .get("subscription_note")
+                            .and_then(Value::as_str)
+                            .map(ToString::to_string),
+                        proxy_server: px_obj
+                            .and_then(|o| o.get("server"))
+                            .and_then(Value::as_str)
+                            .or_else(|| v.get("proxy_server").and_then(Value::as_str))
+                            .map(ToString::to_string),
+                        proxy_user: px_obj
+                            .and_then(|o| o.get("username"))
+                            .and_then(Value::as_str)
+                            .or_else(|| v.get("proxy_user").and_then(Value::as_str))
+                            .map(ToString::to_string),
+                        proxy_pass: px_obj
+                            .and_then(|o| o.get("password"))
+                            .and_then(Value::as_str)
+                            .or_else(|| v.get("proxy_pass").and_then(Value::as_str))
+                            .map(ToString::to_string),
+                        clear_proxy: v
+                            .get("clear_proxy")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    };
+                    match vpn.patch_account(vid, req) {
+                        Ok(_) => send_json(stream, 200, &vpn_snapshot().await).await,
+                        Err(e) => {
+                            let code = if e.contains("not found") { 404 } else { 400 };
+                            send_response(stream, code, "text/plain; charset=utf-8", "", &e).await;
+                        }
+                    }
+                }
+                ("DELETE", "") | ("POST", "delete") => {
+                    let v = parse_json_value(body).unwrap_or(Value::Null);
+                    let delete_confs = v
+                        .get("delete_confs")
+                        .and_then(Value::as_bool)
+                        .unwrap_or_else(|| query_bool(query, "delete_confs", true));
+                    let revoke = v
+                        .get("revoke_remote_keys")
+                        .and_then(Value::as_bool)
+                        .unwrap_or_else(|| query_bool(query, "revoke_remote_keys", true));
+                    match vpn.delete_account(vid, delete_confs, revoke, true).await {
+                        Ok(res) => {
+                            let mut snap = vpn_snapshot().await;
+                            if let Some(obj) = snap.as_object_mut() {
+                                obj.insert("deleted_confs".into(), res.deleted_confs.into());
+                                obj.insert("revoked_keys".into(), res.revoked_keys.into());
+                                obj.insert("reloaded".into(), res.reloaded.into());
+                            }
+                            send_json(stream, 200, &snap).await;
+                        }
+                        Err(e) => {
+                            let code = if e.contains("not found") { 404 } else { 400 };
+                            send_response(stream, code, "text/plain; charset=utf-8", "", &e).await;
+                        }
+                    }
+                }
+                _ => {
+                    send_response(stream, 404, "text/plain; charset=utf-8", "", "Not found").await;
+                }
+            }
+        }
+    }
+}
+
 async fn build_status_json(backend: &WebBackend) -> String {
     let ver = env!("CARGO_PKG_VERSION");
     match backend {
-        WebBackend::Managed(ctrl) => {
+        WebBackend::Managed { ctrl, vpn } => {
             let g = ctrl.lock().await;
             let running = g.runtime.is_some();
             let active_conns = g.runtime.as_ref().map(|r| r.active_conns()).unwrap_or(0);
             let tunnels = g.runtime.as_ref().map(|r| r.snapshot()).unwrap_or_default();
             let conf_files = g.list_conf_files();
+            let exit_ips = g.exit_ips.clone();
+            let confs_dir = g.cfg.confs_dir.to_string_lossy().into_owned();
+            let start_port = g.cfg.start_port;
+            let listen_host = g.cfg.listen_host.to_string();
+            let public_host = g.cfg.public_host.clone();
+            let keepalive = g.cfg.keepalive;
+            let user = g.cfg.user.clone();
+            let pass = g.cfg.pass.clone();
+            drop(g);
+
+            let (vpn_accounts, conf_links) =
+                vpn.list_public_snapshot(&tunnels, &exit_ips, &conf_files);
+            let vpn_accounts_json =
+                serde_json::to_string(&vpn_accounts).unwrap_or_else(|_| "[]".to_string());
+            let conf_links_json =
+                serde_json::to_string(&conf_links).unwrap_or_else(|_| "{}".to_string());
+            let vpn_login_avail = VpnManager::login_available();
+
             let files_json: Vec<String> = conf_files.iter().map(|f| json_escape(f)).collect();
             let tunnels_json: Vec<String> = tunnels
                 .iter()
                 .map(|t| {
-                    let exit_field = match g.exit_ips.get(&t.port) {
+                    let exit_field = match exit_ips.get(&t.port) {
                         Some(ip) => format!(",\"exit_ip\":{}", json_escape(ip)),
                         None => ",\"exit_ip\":null".to_string(),
                     };
@@ -954,15 +1418,15 @@ async fn build_status_json(backend: &WebBackend) -> String {
                 })
                 .collect();
             format!(
-                "{{\"version\":{},\"mode\":\"userspace\",\"managed\":true,\"running\":{running},\"confs_dir\":{},\"start_port\":{},\"listen_host\":{},\"public_host\":{},\"keepalive\":{},\"user\":{},\"pass\":{},\"active_conns\":{active_conns},\"conf_files\":[{}],\"tunnels\":[{}]}}",
+                "{{\"version\":{},\"mode\":\"userspace\",\"managed\":true,\"running\":{running},\"confs_dir\":{},\"start_port\":{},\"listen_host\":{},\"public_host\":{},\"keepalive\":{},\"user\":{},\"pass\":{},\"active_conns\":{active_conns},\"conf_files\":[{}],\"tunnels\":[{}],\"vpn_login_available\":{vpn_login_avail},\"vpn_accounts\":{vpn_accounts_json},\"conf_links\":{conf_links_json}}}",
                 json_escape(ver),
-                json_escape(&g.cfg.confs_dir.to_string_lossy()),
-                g.cfg.start_port,
-                json_escape(&g.cfg.listen_host.to_string()),
-                json_escape(&g.cfg.public_host),
-                g.cfg.keepalive,
-                json_escape(&g.cfg.user),
-                json_escape(&g.cfg.pass),
+                json_escape(&confs_dir),
+                start_port,
+                json_escape(&listen_host),
+                json_escape(&public_host),
+                keepalive,
+                json_escape(&user),
+                json_escape(&pass),
                 files_json.join(","),
                 tunnels_json.join(",")
             )
@@ -1001,7 +1465,7 @@ async fn build_status_json(backend: &WebBackend) -> String {
                 })
                 .collect();
             format!(
-                "{{\"version\":{},\"mode\":{},\"managed\":false,\"running\":true,\"confs_dir\":\"\",\"start_port\":0,\"listen_host\":{},\"public_host\":\"\",\"keepalive\":-1,\"user\":{},\"pass\":{},\"active_conns\":{},\"conf_files\":[],\"tunnels\":[{}]}}",
+                "{{\"version\":{},\"mode\":{},\"managed\":false,\"running\":true,\"confs_dir\":\"\",\"start_port\":0,\"listen_host\":{},\"public_host\":\"\",\"keepalive\":-1,\"user\":{},\"pass\":{},\"active_conns\":{},\"conf_files\":[],\"tunnels\":[{}],\"vpn_login_available\":false,\"vpn_accounts\":[],\"conf_links\":{{}}}}",
                 json_escape(ver),
                 json_escape(&snap.mode),
                 json_escape(&snap.listen_host.to_string()),
@@ -1016,7 +1480,7 @@ async fn build_status_json(backend: &WebBackend) -> String {
 
 async fn run_exit_ip_probe(backend: &WebBackend, target_port: Option<u16>) -> usize {
     let (connect_host, user, pass, ports): (Ipv4Addr, String, String, Vec<u16>) = match backend {
-        WebBackend::Managed(ctrl) => {
+        WebBackend::Managed { ctrl, .. } => {
             let g = ctrl.lock().await;
             let Some(rt) = &g.runtime else {
                 return 0;
@@ -1079,7 +1543,7 @@ async fn run_exit_ip_probe(backend: &WebBackend, target_port: Option<u16>) -> us
     }
     let count = probed.len();
     match backend {
-        WebBackend::Managed(ctrl) => {
+        WebBackend::Managed { ctrl, .. } => {
             let mut g = ctrl.lock().await;
             for (port, ip) in probed {
                 g.exit_ips.insert(port, ip);
@@ -1093,30 +1557,6 @@ async fn run_exit_ip_probe(backend: &WebBackend, target_port: Option<u16>) -> us
         }
     }
     count
-}
-
-fn encode_base64(input: &[u8]) -> String {
-    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
-        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TBL[((n >> 18) & 63) as usize] as char);
-        out.push(TBL[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TBL[((n >> 6) & 63) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            TBL[(n & 63) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
 }
 
 /// Probe exit IP through a local WireMux HTTP proxy port in pure Rust (no curl binary needed).
@@ -1358,6 +1798,9 @@ mod tests {
         assert!(r2.starts_with("HTTP/1.1 200"));
         assert!(r2.contains("\"managed\":true"));
         assert!(r2.contains("\"mode\":\"userspace\""));
+        assert!(r2.contains("\"vpn_login_available\":"));
+        assert!(r2.contains("\"vpn_accounts\":[]"));
+        assert!(r2.contains("\"conf_links\":{}"));
 
         // POST without CSRF header -> 403
         let mut s3 = TcpStream::connect(handle.local_addr).await.unwrap();
@@ -1370,7 +1813,150 @@ mod tests {
         s3.read_to_string(&mut r3).await.unwrap();
         assert!(r3.starts_with("HTTP/1.1 403"));
 
+        // PATCH and DELETE without CSRF header -> 403
+        let mut s4 = TcpStream::connect(handle.local_addr).await.unwrap();
+        s4.write_all(
+            b"PATCH /api/vpn/accounts/vpn_abc HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wiremux-Token: tok123456\r\nContent-Length: 2\r\n\r\n{}",
+        )
+        .await
+        .unwrap();
+        let mut r4 = String::new();
+        s4.read_to_string(&mut r4).await.unwrap();
+        assert!(r4.starts_with("HTTP/1.1 403"));
+
+        let mut s5 = TcpStream::connect(handle.local_addr).await.unwrap();
+        s5.write_all(
+            b"DELETE /api/vpn/accounts/vpn_abc HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wiremux-Token: tok123456\r\n\r\n",
+        )
+        .await
+        .unwrap();
+        let mut r5 = String::new();
+        s5.read_to_string(&mut r5).await.unwrap();
+        assert!(r5.starts_with("HTTP/1.1 403"));
+
         handle.shutdown().await;
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    async fn raw_req(addr: SocketAddr, req: &str) -> String {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).await.unwrap();
+        out
+    }
+
+    #[tokio::test]
+    async fn test_vpn_routes_crud_redaction_and_daemon_guard() {
+        let base = std::env::temp_dir().join(format!("wmux_web_vpn_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let confs_dir = base.join("confs");
+        let vpn_dir = base.join("vpn");
+        fs::create_dir_all(&confs_dir).unwrap();
+
+        let cfg = ManagedConfig {
+            confs_dir: confs_dir.clone(),
+            vpn_dir: Some(vpn_dir.clone()),
+            user: "admin1".to_string(),
+            pass: "SecretPass12345".to_string(),
+            ..Default::default()
+        };
+        let ctrl = Arc::new(Mutex::new(ManagedController::new(cfg)));
+        let handle = spawn_managed_web(
+            SocketAddr::from(([127, 0, 0, 1], 0)),
+            Arc::clone(&ctrl),
+            Some("tokvpn123".to_string()),
+        )
+        .await
+        .unwrap();
+
+        // Unauthenticated GET /api/vpn/accounts -> 401
+        let unauth = raw_req(
+            handle.local_addr,
+            "GET /api/vpn/accounts HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .await;
+        assert!(unauth.starts_with("HTTP/1.1 401"));
+
+        // Authenticated GET /api/vpn/accounts returns 200.
+        let list_res = raw_req(
+            handle.local_addr,
+            "GET /api/vpn/accounts HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wiremux-Token: tokvpn123\r\n\r\n",
+        )
+        .await;
+        assert!(list_res.starts_with("HTTP/1.1 200"));
+
+        // Seed an account directly through VpnManager and verify GET redaction + PATCH + DELETE.
+        let WebBackend::Managed { vpn, .. } = handle.backend.as_ref() else {
+            panic!("expected managed backend");
+        };
+
+        let acc = vpn
+            .upsert_from_login(
+                "surfshark",
+                "SS Main",
+                "",
+                &serde_json::json!({ "email": "ss@example.com", "count": 2 }),
+                "",
+                "",
+                "",
+                None,
+                false,
+            )
+            .unwrap();
+
+        let patch_body = r#"{"label":"SS Updated","subscription_expires_at":"2028-01-01","subscription_note":"renewed","proxy":{"server":"http://127.0.0.1:8080","username":"u1","password":"super-secret-pw"}}"#;
+        let patch_req = format!(
+            "PATCH /api/vpn/accounts/{} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wiremux-Token: tokvpn123\r\nX-Wiremux-Action: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{patch_body}",
+            acc.id,
+            patch_body.len()
+        );
+        let patch_res = raw_req(handle.local_addr, &patch_req).await;
+        assert!(patch_res.starts_with("HTTP/1.1 200"));
+        assert!(patch_res.contains("SS Updated"));
+        assert!(patch_res.contains("renewed"));
+        assert!(patch_res.contains("\"has_password\":true"));
+        assert!(!patch_res.contains("super-secret-pw"));
+
+        let del_req = format!(
+            "DELETE /api/vpn/accounts/{}?delete_confs=true&revoke_remote_keys=false HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wiremux-Token: tokvpn123\r\nX-Wiremux-Action: 1\r\n\r\n",
+            acc.id
+        );
+        let del_res = raw_req(handle.local_addr, &del_req).await;
+        assert!(del_res.starts_with("HTTP/1.1 200"));
+        assert!(del_res.contains("\"vpn_accounts\":[]"));
+        handle.shutdown().await;
+
+        // Daemon mode must reject /api/vpn/connect with 403.
+        let snap = Arc::new(RwLock::new(DaemonWebSnapshot {
+            mode: "kernel".to_string(),
+            listen_host: Ipv4Addr::LOCALHOST,
+            active_conns: 0,
+            tunnels: Vec::new(),
+        }));
+        let auth = Arc::new(RwLock::new(AuthPolicy {
+            user: b"u".to_vec(),
+            pass: b"p".to_vec(),
+            allow_ips: Vec::new(),
+            no_auth: false,
+        }));
+        let dhandle = spawn_daemon_web(
+            SocketAddr::from(([127, 0, 0, 1], 0)),
+            snap,
+            auth,
+            Some("dtok123".to_string()),
+        )
+        .await
+        .unwrap();
+        let dbody = r#"{"provider":"surfshark"}"#;
+        let dreq = format!(
+            "POST /api/vpn/connect HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wiremux-Token: dtok123\r\nX-Wiremux-Action: 1\r\nContent-Length: {}\r\n\r\n{dbody}",
+            dbody.len()
+        );
+        let dres = raw_req(dhandle.local_addr, &dreq).await;
+        assert!(dres.starts_with("HTTP/1.1 403"));
+        dhandle.shutdown().await;
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

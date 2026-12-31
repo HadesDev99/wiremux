@@ -4698,18 +4698,23 @@ dependencies = [
 
 [[package]]
 name = "wiremux"
-version = "2.0.3"
+version = "2.1.0"
 dependencies = [
  "boringtun",
+ "getrandom 0.2.17",
  "libc",
+ "ring",
+ "serde",
+ "serde_json",
  "smoltcp",
  "socket2",
  "tokio",
+ "x25519-dalek",
 ]
 
 [[package]]
 name = "wiremux-desktop"
-version = "2.0.3"
+version = "2.1.0"
 dependencies = [
  "getrandom 0.2.17",
  "tauri",

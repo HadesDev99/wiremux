@@ -2,6 +2,13 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.1.0] (2026-12-31)
+
+### Added
+
+* **Built-in Surfshark and Proton VPN account management**: Adds a dedicated VPN Accounts tab in the embedded Web UI and Desktop app with in-app Chrome, Chromium, Brave, or Microsoft Edge CDP login, persistent browser profiles (`0700`), batch WireGuard `.conf` generation by country, subscription expiry tracking with manual overrides, per-account proxy routing, background sync, and optional remote key revocation on delete.
+* **Pure-Rust CDP driver and local proxy relay**: Ships an RFC 6455 WebSocket CDP client (`src/cdp.rs`), local authenticated HTTP/SOCKS5 proxy relay, and pure-Rust X25519/Ed25519 key derivation (`src/vpn.rs`) with zero external TLS or WebSocket crate dependencies.
+
 ## [2.0.3] (2026-12-27)
 
 ### Fixed

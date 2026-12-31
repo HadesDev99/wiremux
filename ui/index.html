@@ -278,6 +278,226 @@
     font-size: 12px;
   }
   .conf-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conf-item .conf-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.ok { color: var(--ok-text); border-color: var(--ok-border); background: var(--ok-bg); }
+  .badge.warn { color: var(--warn-text); border-color: var(--warn-border); background: var(--warn-bg); }
+  .badge.danger { color: var(--danger-text); border-color: var(--danger-border); background: var(--danger-bg); }
+  .badge.ss { color: #0369a1; border-color: #bae6fd; background: #e0f2fe; }
+  .badge.pt { color: #6d28d9; border-color: #ddd6fe; background: #f3e8ff; }
+  html[data-theme="dark"] .badge.ss { color: #7dd3fc; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.14); }
+  html[data-theme="dark"] .badge.pt { color: #c4b5fd; border-color: rgba(167,139,250,.4); background: rgba(167,139,250,.14); }
+  .view-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    width: fit-content;
+  }
+  .view-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .view-tab:hover:not(:disabled) { background: var(--btn-hover); color: var(--text); }
+  .view-tab.active { background: var(--accent-2); color: #fff; }
+  .view-tab .tab-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(100,116,139,.16);
+    color: inherit;
+  }
+  .view-tab.active .tab-count { background: rgba(255,255,255,.22); color: #fff; }
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(37,99,235,.1);
+    color: var(--accent);
+    border: 1px solid rgba(37,99,235,.28);
+  }
+  .filter-chip button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    padding: 0 2px;
+    font-size: 13px;
+    line-height: 1;
+  }
+  .vpn-cell-main { display: flex; flex-direction: column; gap: 3px; white-space: normal; min-width: 190px; }
+  .vpn-cell-title { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .vpn-cell-sub { font-size: 12px; color: var(--muted); }
+  .vpn-err-text { font-size: 11px; color: var(--danger-text); max-width: 240px; white-space: normal; }
+  .link-btn {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    padding: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .bulk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    background: rgba(37,99,235,.08);
+    border: 1px solid rgba(37,99,235,.28);
+    font-size: 13px;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 40;
+  }
+  .modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--row-sep);
+  }
+  .provider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .provider-card {
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1.5px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .provider-card.active {
+    border-color: var(--accent-2);
+    background: rgba(37,99,235,.08);
+  }
+  .provider-card strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .provider-card span { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cc-chip {
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-family: var(--mono);
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+  }
+  .cc-chip.active { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .check-line { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .check-line input[type="checkbox"] { width: auto; }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(37,99,235,.25);
+    border-top-color: var(--accent-2);
+    border-radius: 50%;
+    animation: wmux-spin .8s linear infinite;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  @keyframes wmux-spin { to { transform: rotate(360deg); } }
+  .status-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: rgba(37,99,235,.08);
+    border: 1px solid rgba(37,99,235,.28);
+    font-size: 13px;
+  }
+  .warn-box {
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    font-size: 12px;
+  }
+  .danger-box {
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
+    font-size: 12px;
+  }
+  .collapsible-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .row-actions { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; }
+  .vpn-table td, .vpn-table th { vertical-align: middle; }
+  input[type="date"] {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-family: var(--mono);
+  }
   .toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -463,70 +683,351 @@
   </aside>
 
   <main class="stack">
+    <div id="view-tabs" class="view-tabs hidden">
+      <button id="tab-tunnels" type="button" class="view-tab active">
+        <span data-i18n="tab_tunnels">Tunnels</span>
+        <span id="tab-tunnels-count" class="tab-count">0</span>
+      </button>
+      <button id="tab-vpn" type="button" class="view-tab">
+        <span data-i18n="tab_vpn">VPN Accounts</span>
+        <span id="tab-vpn-count" class="tab-count">0</span>
+        <span id="tab-vpn-alert" class="dot warn hidden"></span>
+      </button>
+    </div>
+
     <div id="reload-banner" class="banner hidden">
       <span data-i18n="reload_hint">Config or settings changed while running. Click Reload to apply changes.</span>
       <button id="btn-banner-reload" type="button" class="small primary" data-i18n="btn_reload_now">Reload Now</button>
     </div>
 
-    <div class="stats-grid">
-      <div class="stat">
-        <div class="stat-label" data-i18n="st_active">Active Tunnels</div>
-        <div class="stat-value" id="st-tunnels">0</div>
+    <section id="view-tunnels" class="stack">
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-label" data-i18n="st_active">Active Tunnels</div>
+          <div class="stat-value" id="st-tunnels">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" data-i18n="st_hs">Recent Handshakes</div>
+          <div class="stat-value" id="st-hs">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" data-i18n="st_conns">Active Connections</div>
+          <div class="stat-value" id="st-conns">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" data-i18n="st_traffic">Total Traffic</div>
+          <div class="stat-value" id="st-traffic">0 B</div>
+        </div>
       </div>
-      <div class="stat">
-        <div class="stat-label" data-i18n="st_hs">Recent Handshakes</div>
-        <div class="stat-value" id="st-hs">0</div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="seg" id="fmt-seg">
+              <button data-fmt="http" class="active">HTTP</button>
+              <button data-fmt="socks5">SOCKS5</button>
+              <button data-fmt="named">Named</button>
+              <button data-fmt="raw">Raw</button>
+            </div>
+            <div class="seg" id="scope-seg">
+              <button data-scope="all" class="active" data-i18n="scope_all">All</button>
+              <button data-scope="probed" data-i18n="scope_probed">Probed Only</button>
+            </div>
+            <input id="filter-input" class="search-input" type="search" placeholder="Search tunnel, port, IP...">
+            <span id="vpn-filter-chip" class="filter-chip hidden">
+              <span id="vpn-filter-chip-text"></span>
+              <button id="vpn-filter-chip-clear" type="button" title="Clear">&times;</button>
+            </span>
+          </div>
+          <div class="actions">
+            <button id="btn-copy-all" class="primary small">Copy All Proxies</button>
+            <button id="btn-dl-all" class="small" data-i18n="btn_dl">Download .txt</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_port">Port</th>
+                <th data-i18n="th_tunnel">Tunnel</th>
+                <th data-i18n="th_endpoint">Endpoint</th>
+                <th data-i18n="th_hs">Handshake</th>
+                <th data-i18n="th_traffic">Traffic</th>
+                <th data-i18n="th_exit">Exit IP</th>
+                <th data-i18n="th_action">Action</th>
+              </tr>
+            </thead>
+            <tbody id="tunnel-rows">
+              <tr><td colspan="7" class="empty">Loading status...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div class="stat">
-        <div class="stat-label" data-i18n="st_conns">Active Connections</div>
-        <div class="stat-value" id="st-conns">0</div>
+    </section>
+
+    <section id="view-vpn" class="stack hidden">
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-label" data-i18n="vpn_st_accounts">VPN Accounts</div>
+          <div class="stat-value" id="vpn-st-accounts">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" data-i18n="vpn_st_confs">Linked Configs</div>
+          <div class="stat-value" id="vpn-st-confs">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" data-i18n="vpn_st_headroom">Available Slots</div>
+          <div class="stat-value" id="vpn-st-headroom">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" data-i18n="vpn_st_expiring">Expiring / Expired</div>
+          <div class="stat-value" id="vpn-st-expiring">0</div>
+        </div>
       </div>
-      <div class="stat">
-        <div class="stat-label" data-i18n="st_traffic">Total Traffic</div>
-        <div class="stat-value" id="st-traffic">0 B</div>
+
+      <div id="vpn-expiring-banner" class="banner hidden">
+        <span id="vpn-expiring-text"></span>
+        <div class="actions">
+          <button id="btn-vpn-filter-expiring" type="button" class="small" data-i18n="vpn_filter_expiring_btn">Filter Expiring</button>
+          <button id="btn-vpn-del-expired" type="button" class="small danger hidden"></button>
+        </div>
+      </div>
+
+      <div id="vpn-nobrowser-banner" class="banner hidden">
+        <span data-i18n="vpn_no_browser">Chrome, Chromium, Brave, or Microsoft Edge was not found. Install one to sign in to VPN accounts in-app; dragging .conf files still works.</span>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <input id="vpn-search" class="search-input" type="search" placeholder="Search label, email, note...">
+            <select id="vpn-provider-filter" style="width:auto;">
+              <option value="all" data-i18n="vpn_prov_all">All Providers</option>
+              <option value="surfshark">Surfshark</option>
+              <option value="proton">Proton VPN</option>
+            </select>
+            <select id="vpn-status-filter" style="width:auto;">
+              <option value="all" data-i18n="vpn_status_all">All Statuses</option>
+              <option value="connected" data-i18n="vpn_status_connected">Connected</option>
+              <option value="needs_reauth" data-i18n="vpn_status_reauth">Needs Re-login</option>
+              <option value="expiring" data-i18n="vpn_status_expiring">Expiring Soon</option>
+            </select>
+          </div>
+          <div class="actions">
+            <button id="btn-vpn-sync-all" type="button" class="small" data-i18n="vpn_sync_all">Sync All</button>
+            <button id="btn-vpn-connect" type="button" class="primary small" data-i18n="vpn_connect_btn">+ Connect VPN</button>
+          </div>
+        </div>
+
+        <div id="vpn-bulk-bar" class="bulk-bar hidden">
+          <span id="vpn-bulk-text"></span>
+          <div class="actions">
+            <button id="btn-vpn-bulk-sync" type="button" class="small" data-i18n="vpn_sync_selected">Sync Selected</button>
+            <button id="btn-vpn-bulk-del" type="button" class="small danger" data-i18n="vpn_del_selected">Delete Selected</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="vpn-table">
+            <thead>
+              <tr>
+                <th style="width:32px;"><input id="vpn-select-all" type="checkbox"></th>
+                <th data-i18n="vpn_th_account">Account</th>
+                <th data-i18n="vpn_th_plan">Plan &amp; Expiry</th>
+                <th data-i18n="vpn_th_confs">Configs &amp; Keys</th>
+                <th data-i18n="vpn_th_status">Status</th>
+                <th data-i18n="vpn_th_actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="vpn-rows">
+              <tr><td colspan="6" class="empty">No VPN accounts yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="vpn-dlg" class="modal-backdrop hidden">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 id="vpn-dlg-title">Connect VPN Account</h3>
+    <div id="vpn-dlg-reauth-box" class="warn-box hidden" style="margin-bottom:12px;">
+      <div id="vpn-dlg-reauth-msg" style="margin-bottom:8px;"></div>
+      <button id="btn-vpn-dlg-switch-reauth" type="button" class="small primary" data-i18n="vpn_reauth_and_gen">Sign in again &amp; Generate</button>
+    </div>
+
+    <div id="vpn-dlg-provider-wrap" class="field">
+      <label data-i18n="vpn_lbl_provider">Provider</label>
+      <div class="provider-grid">
+        <button type="button" class="provider-card active" data-prov="surfshark">
+          <strong>Surfshark</strong>
+          <span data-i18n="vpn_ss_hint">10 endpoints per key, 25 recommended</span>
+        </button>
+        <button type="button" class="provider-card" data-prov="proton">
+          <strong>Proton VPN</strong>
+          <span data-i18n="vpn_pt_hint">1 device cert per config, Plus up to 10</span>
+        </button>
       </div>
     </div>
 
-    <div class="card">
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <div class="seg" id="fmt-seg">
-            <button data-fmt="http" class="active">HTTP</button>
-            <button data-fmt="socks5">SOCKS5</button>
-            <button data-fmt="named">Named</button>
-            <button data-fmt="raw">Raw</button>
-          </div>
-          <div class="seg" id="scope-seg">
-            <button data-scope="all" class="active" data-i18n="scope_all">All</button>
-            <button data-scope="probed" data-i18n="scope_probed">Probed Only</button>
-          </div>
-          <input id="filter-input" class="search-input" type="search" placeholder="Search tunnel, port, IP...">
+    <div id="vpn-dlg-label-wrap" class="field">
+      <label for="vpn-dlg-label" data-i18n="vpn_lbl_label">Account Label (optional)</label>
+      <input id="vpn-dlg-label" type="text" placeholder="Surfshark 1">
+    </div>
+
+    <div id="vpn-dlg-proxy-wrap" class="field">
+      <label for="vpn-dlg-proxy-mode" data-i18n="vpn_lbl_login_proxy">Connection Route</label>
+      <select id="vpn-dlg-proxy-mode">
+        <option value="default" data-i18n="vpn_route_direct">Direct (system network)</option>
+        <option value="account" data-i18n="vpn_route_saved">Saved account proxy</option>
+        <option value="proxy" data-i18n="vpn_route_custom">Custom proxy</option>
+      </select>
+      <div id="vpn-dlg-proxy-custom" class="collapsible-box hidden" style="margin-top:6px;">
+        <div class="field" style="margin-bottom:0;">
+          <label for="vpn-dlg-tunnel-pick" data-i18n="vpn_pick_local_tunnel">Pick Running Local Tunnel (optional)</label>
+          <select id="vpn-dlg-tunnel-pick"></select>
         </div>
-        <div class="actions">
-          <button id="btn-copy-all" class="primary small">Copy All Proxies</button>
-          <button id="btn-dl-all" class="small" data-i18n="btn_dl">Download .txt</button>
+        <div class="field" style="margin-bottom:0;">
+          <label for="vpn-dlg-proxy-url" data-i18n="vpn_lbl_proxy_url">Proxy URL</label>
+          <input id="vpn-dlg-proxy-url" type="text" placeholder="socks5://user:pass@host:1080">
         </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-i18n="th_port">Port</th>
-              <th data-i18n="th_tunnel">Tunnel</th>
-              <th data-i18n="th_endpoint">Endpoint</th>
-              <th data-i18n="th_hs">Handshake</th>
-              <th data-i18n="th_traffic">Traffic</th>
-              <th data-i18n="th_exit">Exit IP</th>
-              <th data-i18n="th_action">Action</th>
-            </tr>
-          </thead>
-          <tbody id="tunnel-rows">
-            <tr><td colspan="7" class="empty">Loading status...</td></tr>
-          </tbody>
-        </table>
+        <div class="row-2">
+          <div class="field" style="margin-bottom:0;">
+            <label for="vpn-dlg-proxy-user" data-i18n="vpn_lbl_proxy_user">Username (optional)</label>
+            <input id="vpn-dlg-proxy-user" type="text">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="vpn-dlg-proxy-pass" data-i18n="vpn_lbl_proxy_pass">Password (optional)</label>
+            <input id="vpn-dlg-proxy-pass" type="password">
+          </div>
+        </div>
+        <label class="check-line">
+          <input id="vpn-dlg-save-proxy" type="checkbox" checked>
+          <span data-i18n="vpn_save_proxy">Save proxy to this account for future refreshes</span>
+        </label>
       </div>
     </div>
-  </main>
+
+    <div class="field">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+        <label for="vpn-dlg-count" id="vpn-dlg-count-lbl" style="margin:0;">Configs to Generate</label>
+        <div id="vpn-dlg-presets" class="actions" style="gap:4px;"></div>
+      </div>
+      <input id="vpn-dlg-count" type="number" min="0" max="50" value="10">
+      <span id="vpn-dlg-count-hint" class="muted"></span>
+    </div>
+
+    <div id="vpn-dlg-safety-warn" class="warn-box hidden" style="margin-bottom:10px;"></div>
+
+    <div class="field">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+        <label style="margin:0;" data-i18n="vpn_lbl_countries">Countries</label>
+        <div class="actions" style="gap:4px;">
+          <button type="button" class="small" data-cc-preset="all" data-i18n="vpn_cc_all">All</button>
+          <button type="button" class="small" data-cc-preset="asia" data-i18n="vpn_cc_asia">Asia</button>
+          <button type="button" class="small" data-cc-preset="west" data-i18n="vpn_cc_west">West</button>
+        </div>
+      </div>
+      <div id="vpn-dlg-countries" class="chip-row"></div>
+    </div>
+
+    <div class="field">
+      <label for="vpn-dlg-ka" data-i18n="lbl_keepalive">Keepalive Mode</label>
+      <select id="vpn-dlg-ka">
+        <option value="" data-i18n="vpn_ka_auto">Auto (0s Surfshark, 25s Proton)</option>
+        <option value="0" data-i18n="ka_zero">0s: Sleep when idle (Surfshark / pools)</option>
+        <option value="25" data-i18n="ka_warm">25s: Keep always warm</option>
+      </select>
+    </div>
+
+    <div id="vpn-dlg-progress" class="status-box hidden">
+      <span class="spinner"></span>
+      <span id="vpn-dlg-progress-msg" style="flex:1;"></span>
+      <button id="btn-vpn-dlg-cancel-login" type="button" class="small danger" data-i18n="vpn_cancel">Cancel</button>
+    </div>
+
+    <div class="modal-footer">
+      <button id="btn-vpn-dlg-close" type="button" data-i18n="vpn_close">Close</button>
+      <button id="btn-vpn-dlg-submit" type="button" class="primary">Connect &amp; Generate</button>
+    </div>
+  </div>
+</div>
+
+<div id="vpn-edit-dlg" class="modal-backdrop hidden">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-i18n="vpn_edit_title">Edit VPN Account</h3>
+    <div class="field">
+      <label for="vpn-edit-label" data-i18n="vpn_lbl_label">Account Label</label>
+      <input id="vpn-edit-label" type="text">
+    </div>
+    <div class="field">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+        <label for="vpn-edit-expiry" style="margin:0;" data-i18n="vpn_lbl_expiry">Subscription Expiry</label>
+        <div class="actions" style="gap:4px;">
+          <button type="button" class="small" data-exp-add="1">+1M</button>
+          <button type="button" class="small" data-exp-add="12">+1Y</button>
+          <button type="button" class="small" id="btn-vpn-edit-clear-exp" data-i18n="vpn_clear">Clear</button>
+        </div>
+      </div>
+      <input id="vpn-edit-expiry" type="date">
+    </div>
+    <div class="field">
+      <label for="vpn-edit-note" data-i18n="vpn_lbl_note">Note</label>
+      <input id="vpn-edit-note" type="text" placeholder="Optional note...">
+    </div>
+    <div class="field">
+      <label for="vpn-edit-proxy-mode" data-i18n="vpn_lbl_login_proxy">Account Proxy</label>
+      <select id="vpn-edit-proxy-mode">
+        <option value="default" data-i18n="vpn_route_direct">Direct (system network)</option>
+        <option value="proxy" data-i18n="vpn_route_custom">Custom proxy</option>
+      </select>
+      <div id="vpn-edit-proxy-box" class="collapsible-box hidden" style="margin-top:6px;">
+        <div class="field" style="margin-bottom:0;">
+          <label for="vpn-edit-proxy-url" data-i18n="vpn_lbl_proxy_url">Proxy URL</label>
+          <input id="vpn-edit-proxy-url" type="text" placeholder="socks5://user:pass@host:1080">
+        </div>
+        <div class="row-2">
+          <div class="field" style="margin-bottom:0;">
+            <label for="vpn-edit-proxy-user" data-i18n="vpn_lbl_proxy_user">Username</label>
+            <input id="vpn-edit-proxy-user" type="text">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="vpn-edit-proxy-pass" data-i18n="vpn_lbl_proxy_pass">Password (blank keeps saved)</label>
+            <input id="vpn-edit-proxy-pass" type="password">
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button id="btn-vpn-edit-rm-proxy" type="button" class="small danger hidden" data-i18n="vpn_rm_proxy">Remove Proxy</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-vpn-edit-close" type="button" data-i18n="vpn_cancel">Cancel</button>
+      <button id="btn-vpn-edit-save" type="button" class="primary" data-i18n="vpn_save">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="vpn-del-dlg" class="modal-backdrop hidden">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:460px;">
+    <h3 data-i18n="vpn_del_title">Delete VPN Account</h3>
+    <div id="vpn-del-summary" class="danger-box" style="margin-bottom:12px;"></div>
+    <div class="stack" style="gap:8px;">
+      <label class="check-line">
+        <input id="vpn-del-confs" type="checkbox" checked>
+        <span data-i18n="vpn_del_confs_lbl">Also delete linked .conf files</span>
+      </label>
+      <label class="check-line">
+        <input id="vpn-del-revoke" type="checkbox" checked>
+        <span data-i18n="vpn_del_revoke_lbl">Also revoke WireGuard keys on provider</span>
+      </label>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-vpn-del-close" type="button" data-i18n="vpn_cancel">Cancel</button>
+      <button id="btn-vpn-del-confirm" type="button" class="danger" data-i18n="vpn_del_confirm">Delete</button>
+    </div>
+  </div>
 </div>
 
 <div id="toast" class="toast"></div>
@@ -612,7 +1113,101 @@
       file_one: "file",
       file_many: "files",
       dark: "Dark",
-      light: "Light"
+      light: "Light",
+      tab_tunnels: "Tunnels",
+      tab_vpn: "VPN Accounts",
+      vpn_st_accounts: "VPN Accounts",
+      vpn_st_confs: "Linked Configs",
+      vpn_st_headroom: "Available Slots",
+      vpn_st_expiring: "Expiring / Expired",
+      vpn_filter_expiring_btn: "Filter Expiring",
+      vpn_del_expired: "Delete Expired ({n})",
+      vpn_expiring_banner: "{n} VPN account(s) are expired, overdue, or expiring within 7 days.",
+      vpn_no_browser: "Chrome, Chromium, Brave, or Microsoft Edge was not found. Install one to sign in to VPN accounts in-app; dragging .conf files still works.",
+      vpn_search_ph: "Search label, email, note...",
+      vpn_prov_all: "All Providers",
+      vpn_status_all: "All Statuses",
+      vpn_status_connected: "Connected",
+      vpn_status_reauth: "Needs Re-login",
+      vpn_status_proxy_err: "Proxy Error",
+      vpn_status_expiring: "Expiring Soon",
+      vpn_sync_all: "Sync All",
+      vpn_syncing: "Syncing...",
+      vpn_connect_btn: "+ Connect VPN",
+      vpn_sync_selected: "Sync Selected",
+      vpn_del_selected: "Delete Selected",
+      vpn_selected_n: "{n} account(s) selected",
+      vpn_th_account: "Account",
+      vpn_th_plan: "Plan & Expiry",
+      vpn_th_confs: "Configs & Keys",
+      vpn_th_status: "Status",
+      vpn_th_actions: "Actions",
+      vpn_empty: "No VPN accounts yet. Click + Connect VPN to sign in to Surfshark or Proton VPN.",
+      vpn_empty_match: "No VPN accounts match the current filter.",
+      vpn_act_gen: "+ Gen",
+      vpn_act_sync: "Sync",
+      vpn_act_relogin: "Re-login",
+      vpn_act_edit: "Edit",
+      vpn_act_del: "Delete",
+      vpn_expired_badge: "Expired",
+      vpn_soon_badge: "{d}d left",
+      vpn_days_left: "in {d}d",
+      vpn_overdue: "Overdue",
+      vpn_manual_tag: "manual",
+      vpn_autorenew_on: "auto-renew",
+      vpn_autorenew_off: "no auto-renew",
+      vpn_keys_label: "Keys: {used}/{max}",
+      vpn_dlg_connect_title: "Connect VPN Account",
+      vpn_dlg_reauth_title: "Re-login: {name}",
+      vpn_dlg_gen_title: "Generate Configs: {name}",
+      vpn_lbl_provider: "Provider",
+      vpn_ss_hint: "10 endpoints per key, 25 recommended",
+      vpn_pt_hint: "1 device cert per config, Plus up to 10",
+      vpn_lbl_label: "Account Label",
+      vpn_lbl_login_proxy: "Connection Route",
+      vpn_route_direct: "Direct (system network)",
+      vpn_route_saved: "Saved account proxy",
+      vpn_route_custom: "Custom proxy",
+      vpn_pick_local_tunnel: "Pick Running Local Tunnel (optional)",
+      vpn_manual_proxy_opt: "Manual input",
+      vpn_lbl_proxy_url: "Proxy URL",
+      vpn_lbl_proxy_user: "Username (optional)",
+      vpn_lbl_proxy_pass: "Password (optional)",
+      vpn_save_proxy: "Save proxy to this account for future refreshes",
+      vpn_count_connect: "Initial Configs to Generate (0 allowed)",
+      vpn_count_gen: "Additional Configs to Generate",
+      vpn_count_zero_hint: "Set to 0 to save the account login without creating configs yet.",
+      vpn_safety_warn: "Total configs ({total}) exceeds recommended safe limit ({limit}) for this account.",
+      vpn_lbl_countries: "Countries",
+      vpn_cc_all: "All",
+      vpn_cc_asia: "Asia",
+      vpn_cc_west: "West",
+      vpn_ka_auto: "Auto (0s Surfshark, 25s Proton)",
+      vpn_cancel: "Cancel",
+      vpn_close: "Close",
+      vpn_save: "Save",
+      vpn_connect_only: "Connect {provider}",
+      vpn_connect_and_gen: "Connect & Generate {n}",
+      vpn_gen_now: "Generate Configs",
+      vpn_reauth_and_gen: "Sign in again & Generate",
+      vpn_edit_title: "Edit VPN Account",
+      vpn_lbl_expiry: "Subscription Expiry",
+      vpn_clear: "Clear",
+      vpn_lbl_note: "Note",
+      vpn_rm_proxy: "Remove Proxy",
+      vpn_del_title: "Delete VPN Account(s)",
+      vpn_del_summary: "Delete {n} VPN account(s) with {c} linked .conf file(s)?",
+      vpn_del_confs_lbl: "Also delete linked .conf files",
+      vpn_del_revoke_lbl: "Also revoke WireGuard keys on provider",
+      vpn_del_confirm: "Delete",
+      vpn_toast_saved: "VPN account updated",
+      vpn_toast_proxy_rm: "Account proxy removed",
+      vpn_toast_synced: "VPN account synced",
+      vpn_toast_sync_all: "Synced {t}: {ok} OK, {re} need re-login, {err} error(s)",
+      vpn_toast_gen_ok: "Generated {n} config file(s)",
+      vpn_toast_del_ok: "Deleted {a} account(s), {c} config(s), revoked {r} key(s)",
+      vpn_toast_del_skip: "Skipped {s} busy account(s)",
+      vpn_filter_prefix: "Account: {name}"
     },
     vi: {
       mode: "Chế độ: ",
@@ -686,7 +1281,101 @@
       file_one: "tệp",
       file_many: "tệp",
       dark: "Tối",
-      light: "Sáng"
+      light: "Sáng",
+      tab_tunnels: "Cổng Proxy",
+      tab_vpn: "Tài khoản VPN",
+      vpn_st_accounts: "Tài khoản VPN",
+      vpn_st_confs: "Cấu hình liên kết",
+      vpn_st_headroom: "Slot còn trống",
+      vpn_st_expiring: "Sắp hết / Hết hạn",
+      vpn_filter_expiring_btn: "Lọc sắp hết hạn",
+      vpn_del_expired: "Xóa acc hết hạn ({n})",
+      vpn_expiring_banner: "Có {n} tài khoản VPN đã hết hạn, quá hạn thanh toán hoặc sắp hết trong 7 ngày.",
+      vpn_no_browser: "Chưa tìm thấy Chrome, Chromium, Brave hoặc Microsoft Edge trên máy. Hãy cài trình duyệt để đăng nhập VPN; kéo thả tệp .conf vẫn dùng bình thường.",
+      vpn_search_ph: "Tìm tên, email, ghi chú...",
+      vpn_prov_all: "Mọi nhà mạng",
+      vpn_status_all: "Mọi trạng thái",
+      vpn_status_connected: "Đã kết nối",
+      vpn_status_reauth: "Cần đăng nhập lại",
+      vpn_status_proxy_err: "Lỗi proxy",
+      vpn_status_expiring: "Sắp hết hạn",
+      vpn_sync_all: "Đồng bộ tất cả",
+      vpn_syncing: "Đang đồng bộ...",
+      vpn_connect_btn: "+ Kết nối VPN",
+      vpn_sync_selected: "Đồng bộ mục chọn",
+      vpn_del_selected: "Xóa mục chọn",
+      vpn_selected_n: "Đang chọn {n} tài khoản",
+      vpn_th_account: "Tài khoản",
+      vpn_th_plan: "Gói & Hạn dùng",
+      vpn_th_confs: "Cấu hình & Khóa",
+      vpn_th_status: "Trạng thái",
+      vpn_th_actions: "Thao tác",
+      vpn_empty: "Chưa có tài khoản VPN nào. Bấm + Kết nối VPN để đăng nhập Surfshark hoặc Proton VPN.",
+      vpn_empty_match: "Không có tài khoản nào khớp bộ lọc hiện tại.",
+      vpn_act_gen: "+ Tạo",
+      vpn_act_sync: "Đồng bộ",
+      vpn_act_relogin: "Đăng nhập lại",
+      vpn_act_edit: "Sửa",
+      vpn_act_del: "Xóa",
+      vpn_expired_badge: "Hết hạn",
+      vpn_soon_badge: "còn {d} ngày",
+      vpn_days_left: "còn {d}n",
+      vpn_overdue: "Quá hạn trả",
+      vpn_manual_tag: "thủ công",
+      vpn_autorenew_on: "tự gia hạn",
+      vpn_autorenew_off: "không tự gia hạn",
+      vpn_keys_label: "Khóa: {used}/{max}",
+      vpn_dlg_connect_title: "Kết nối tài khoản VPN",
+      vpn_dlg_reauth_title: "Đăng nhập lại: {name}",
+      vpn_dlg_gen_title: "Tạo cấu hình: {name}",
+      vpn_lbl_provider: "Nhà cung cấp",
+      vpn_ss_hint: "10 cổng mỗi khóa, khuyên dùng 25",
+      vpn_pt_hint: "1 chứng chỉ mỗi cổng, Plus tối đa 10",
+      vpn_lbl_label: "Tên gợi nhớ",
+      vpn_lbl_login_proxy: "Đường kết nối",
+      vpn_route_direct: "Trực tiếp (mạng máy)",
+      vpn_route_saved: "Proxy đã lưu của acc",
+      vpn_route_custom: "Proxy tùy chỉnh",
+      vpn_pick_local_tunnel: "Chọn cổng WireMux đang chạy (tùy chọn)",
+      vpn_manual_proxy_opt: "Tự nhập",
+      vpn_lbl_proxy_url: "Địa chỉ Proxy",
+      vpn_lbl_proxy_user: "Tài khoản (tùy chọn)",
+      vpn_lbl_proxy_pass: "Mật khẩu (tùy chọn)",
+      vpn_save_proxy: "Lưu proxy cho tài khoản này để làm mới về sau",
+      vpn_count_connect: "Số cấu hình tạo ngay (có thể để 0)",
+      vpn_count_gen: "Số cấu hình tạo thêm",
+      vpn_count_zero_hint: "Để 0 nếu chỉ muốn lưu phiên đăng nhập mà chưa tạo tệp .conf.",
+      vpn_safety_warn: "Tổng số cấu hình ({total}) vượt mức an toàn khuyên dùng ({limit}) của tài khoản này.",
+      vpn_lbl_countries: "Quốc gia",
+      vpn_cc_all: "Tất cả",
+      vpn_cc_asia: "Châu Á",
+      vpn_cc_west: "Âu Mỹ",
+      vpn_ka_auto: "Tự động (0s Surfshark, 25s Proton)",
+      vpn_cancel: "Hủy",
+      vpn_close: "Đóng",
+      vpn_save: "Lưu",
+      vpn_connect_only: "Kết nối {provider}",
+      vpn_connect_and_gen: "Kết nối & Tạo {n} cấu hình",
+      vpn_gen_now: "Tạo cấu hình",
+      vpn_reauth_and_gen: "Đăng nhập lại & Tạo",
+      vpn_edit_title: "Sửa tài khoản VPN",
+      vpn_lbl_expiry: "Ngày hết hạn gói",
+      vpn_clear: "Xóa",
+      vpn_lbl_note: "Ghi chú",
+      vpn_rm_proxy: "Gỡ Proxy",
+      vpn_del_title: "Xóa tài khoản VPN",
+      vpn_del_summary: "Xóa {n} tài khoản VPN cùng {c} tệp .conf liên kết?",
+      vpn_del_confs_lbl: "Xóa luôn các tệp .conf liên kết",
+      vpn_del_revoke_lbl: "Thu hồi khóa WireGuard trên nhà cung cấp",
+      vpn_del_confirm: "Xóa",
+      vpn_toast_saved: "Đã cập nhật tài khoản VPN",
+      vpn_toast_proxy_rm: "Đã gỡ proxy của tài khoản",
+      vpn_toast_synced: "Đã đồng bộ tài khoản VPN",
+      vpn_toast_sync_all: "Đã đồng bộ {t}: {ok} ổn, {re} cần đăng nhập lại, {err} lỗi",
+      vpn_toast_gen_ok: "Đã tạo {n} tệp cấu hình",
+      vpn_toast_del_ok: "Đã xóa {a} acc, {c} tệp .conf, thu hồi {r} khóa",
+      vpn_toast_del_skip: "Bỏ qua {s} acc đang bận",
+      vpn_filter_prefix: "Tài khoản: {name}"
     }
   };
 
@@ -700,6 +1389,30 @@
   let needsReload = false;
   let probingAll = false;
   let toastTimer = null;
+
+  let activeView = "tunnels";
+  let vpnFilterAccountId = "";
+  let vpnSearch = "";
+  let vpnProvFilter = "all";
+  let vpnStatusFilter = "all";
+  let vpnSelected = new Set();
+  let vpnSyncingId = null;
+  let vpnSyncingBulk = false;
+
+  const VPN_COUNTRIES = ["US", "CA", "GB", "AU", "JP", "SG", "DE", "NL", "FR"];
+  const VPN_ASIA = ["JP", "SG"];
+  const VPN_WEST = ["US", "CA", "GB", "AU", "DE", "NL", "FR"];
+  let dlgMode = "connect";
+  let dlgAccount = null;
+  let dlgProvider = "surfshark";
+  let dlgCountries = ["US", "CA", "GB", "AU", "JP", "SG"];
+  let dlgSessionId = null;
+  let dlgPollTimer = null;
+  let dlgBusy = false;
+  let editAccount = null;
+  let editBusy = false;
+  let delTargets = [];
+  let delBusy = false;
 
   const $ = (id) => document.getElementById(id);
   const tr = (key, vars) => {
@@ -716,10 +1429,12 @@
       el.textContent = tr(el.dataset.i18n);
     }
     $("filter-input").placeholder = tr("search_ph");
+    $("vpn-search").placeholder = tr("vpn_search_ph");
     $("btn-lang").textContent = lang === "en" ? "VI" : "EN";
     $("btn-start").textContent = tr("start");
     $("btn-stop").textContent = tr("stop");
     $("btn-probe-all").textContent = probingAll ? tr("probing") : tr("probe_all");
+    $("btn-vpn-sync-all").textContent = vpnSyncingBulk ? tr("vpn_syncing") : tr("vpn_sync_all");
     const isDark = document.documentElement.dataset.theme === "dark";
     $("btn-theme").textContent = isDark ? tr("light") : tr("dark");
     const passVisible = $("cfg-pass").type === "text";
@@ -731,17 +1446,27 @@
     el.textContent = msg;
     el.className = "toast show" + (isErr ? " err" : "");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.className = "toast"; }, 2600);
+    toastTimer = setTimeout(() => { el.className = "toast"; }, 3000);
   }
 
-  function apiHeaders(isPost) {
+  function apiHeaders(isMut) {
     const h = {};
     if (TOKEN) h["X-Wiremux-Token"] = TOKEN;
-    if (isPost) {
+    if (isMut) {
       h["X-Wiremux-Action"] = "1";
       h["Content-Type"] = "application/json";
     }
     return h;
+  }
+
+  async function apiReq(method, path, payload) {
+    const isMut = method !== "GET";
+    const opts = { method, headers: apiHeaders(isMut), credentials: "same-origin" };
+    if (isMut && payload !== undefined) opts.body = JSON.stringify(payload);
+    const res = await fetch(path, opts);
+    const txt = await res.text();
+    if (!res.ok) throw new Error(txt || ("HTTP " + res.status));
+    try { return JSON.parse(txt); } catch { return txt; }
   }
 
   async function apiGet(path) {
@@ -751,15 +1476,7 @@
   }
 
   async function apiPost(path, payload) {
-    const res = await fetch(path, {
-      method: "POST",
-      headers: apiHeaders(true),
-      credentials: "same-origin",
-      body: JSON.stringify(payload || {})
-    });
-    const txt = await res.text();
-    if (!res.ok) throw new Error(txt || ("HTTP " + res.status));
-    try { return JSON.parse(txt); } catch { return txt; }
+    return apiReq("POST", path, payload || {});
   }
 
   async function copyText(text) {
@@ -829,15 +1546,208 @@
     sel.value = vStr;
   }
 
+  function isVpnExpired(acc, nowSec) {
+    return typeof acc.subscription_expires_at === "number" && acc.subscription_expires_at > 0 && acc.subscription_expires_at <= nowSec;
+  }
+
+  function isVpnExpiring(acc, nowSec) {
+    if ((acc.subscription_delinquent || 0) > 0) return true;
+    return typeof acc.subscription_expires_at === "number" && acc.subscription_expires_at > 0 && acc.subscription_expires_at <= nowSec + 7 * 86400;
+  }
+
+  function fmtDateShort(ts) {
+    const d = new Date(ts * 1000);
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    return lang === "vi" ? `${dd}/${mm}/${yyyy}` : `${yyyy}-${mm}-${dd}`;
+  }
+
+  function toDateInputVal(ts) {
+    if (!ts) return "";
+    const d = new Date(ts * 1000);
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  }
+
+  function confStem(fname) {
+    return fname.endsWith(".conf") ? fname.slice(0, -5) : fname;
+  }
+
   function getVisibleTunnels() {
     const all = (state && state.tunnels) || [];
+    const links = (state && state.conf_links) || {};
+    let allowedStems = null;
+    if (vpnFilterAccountId) {
+      allowedStems = new Set();
+      for (const [fname, info] of Object.entries(links)) {
+        if (info && info.vpn_account_id === vpnFilterAccountId) {
+          allowedStems.add(confStem(fname));
+        }
+      }
+    }
     const q = filterQuery.trim().toLowerCase();
     return all.filter((t) => {
       if (scope === "probed" && !t.exit_ip) return false;
+      if (allowedStems && !allowedStems.has(t.name || "")) return false;
       if (!q) return true;
       const hay = `${t.port} ${t.name || ""} ${t.endpoint || ""} ${t.exit_ip || ""}`.toLowerCase();
       return hay.includes(q);
     });
+  }
+
+  function switchView(next) {
+    activeView = next === "vpn" ? "vpn" : "tunnels";
+    $("tab-tunnels").classList.toggle("active", activeView === "tunnels");
+    $("tab-vpn").classList.toggle("active", activeView === "vpn");
+    $("view-tunnels").classList.toggle("hidden", activeView !== "tunnels");
+    $("view-vpn").classList.toggle("hidden", activeView !== "vpn");
+  }
+
+  function getFilteredVpnAccounts() {
+    const list = (state && state.vpn_accounts) || [];
+    const nowSec = Math.floor(Date.now() / 1000);
+    const q = vpnSearch.trim().toLowerCase();
+    return list.filter((a) => {
+      if (vpnProvFilter !== "all" && a.provider !== vpnProvFilter) return false;
+      if (vpnStatusFilter === "connected" && (a.status === "needs_reauth" || a.proxy_error)) return false;
+      if (vpnStatusFilter === "needs_reauth" && a.status !== "needs_reauth") return false;
+      if (vpnStatusFilter === "expiring" && !isVpnExpiring(a, nowSec)) return false;
+      if (q) {
+        const hay = `${a.label || ""} ${a.account_email || ""} ${a.plan || ""} ${a.provider || ""} ${a.subscription_note || ""} ${a.last_error || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderVpn() {
+    if (!state) return;
+    const accounts = state.vpn_accounts || [];
+    const nowSec = Math.floor(Date.now() / 1000);
+    const validIds = new Set(accounts.map((a) => a.id));
+    for (const id of Array.from(vpnSelected)) {
+      if (!validIds.has(id)) vpnSelected.delete(id);
+    }
+
+    let totalConfs = 0;
+    let headroom = 0;
+    let expiringCount = 0;
+    let alertDot = false;
+    const expiredList = [];
+    for (const a of accounts) {
+      totalConfs += a.conf_count || 0;
+      headroom += Math.max(0, (a.recommended_limit || 0) - (a.conf_count || 0));
+      if (isVpnExpiring(a, nowSec)) {
+        expiringCount++;
+        alertDot = true;
+      }
+      if (isVpnExpired(a, nowSec)) expiredList.push(a);
+      if (a.status === "needs_reauth" || a.proxy_error) alertDot = true;
+    }
+
+    $("tab-vpn-count").textContent = String(accounts.length);
+    $("tab-vpn-alert").classList.toggle("hidden", !alertDot);
+    $("vpn-st-accounts").textContent = String(accounts.length);
+    $("vpn-st-confs").textContent = String(totalConfs);
+    $("vpn-st-headroom").textContent = String(headroom);
+    $("vpn-st-expiring").textContent = String(expiringCount);
+
+    $("vpn-nobrowser-banner").classList.toggle("hidden", !!state.vpn_login_available);
+    $("btn-vpn-connect").disabled = !state.vpn_login_available;
+
+    const expBanner = $("vpn-expiring-banner");
+    expBanner.classList.toggle("hidden", expiringCount === 0);
+    if (expiringCount > 0) {
+      $("vpn-expiring-text").textContent = tr("vpn_expiring_banner", { n: expiringCount });
+      const delExpBtn = $("btn-vpn-del-expired");
+      delExpBtn.classList.toggle("hidden", expiredList.length === 0);
+      delExpBtn.textContent = tr("vpn_del_expired", { n: expiredList.length });
+    }
+
+    const filtered = getFilteredVpnAccounts();
+    const selCount = vpnSelected.size;
+    $("vpn-bulk-bar").classList.toggle("hidden", selCount === 0);
+    if (selCount > 0) {
+      $("vpn-bulk-text").textContent = tr("vpn_selected_n", { n: selCount });
+    }
+    $("vpn-select-all").checked = filtered.length > 0 && filtered.every((a) => vpnSelected.has(a.id));
+
+    const tbody = $("vpn-rows");
+    if (accounts.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty">${esc(tr("vpn_empty"))}</td></tr>`;
+      return;
+    }
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty">${esc(tr("vpn_empty_match"))}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = filtered.map((a) => {
+      const provBadge = a.provider === "surfshark"
+        ? `<span class="badge ss">SS</span>`
+        : `<span class="badge pt">PT</span>`;
+      const checked = vpnSelected.has(a.id) ? "checked" : "";
+      const proxyLine = a.proxy && a.proxy.server
+        ? `<span class="vpn-cell-sub" style="font-family:var(--mono);">${esc(a.proxy.username ? a.proxy.username + "@" + a.proxy.server : a.proxy.server)}</span>`
+        : "";
+      const noteLine = a.subscription_note
+        ? `<span class="vpn-cell-sub">${esc(a.subscription_note)}</span>`
+        : "";
+
+      let expHtml = `<span class="muted">...</span>`;
+      if (a.subscription_delinquent > 0) {
+        expHtml = `<span class="badge danger">${esc(tr("vpn_overdue"))}</span>`;
+      } else if (a.subscription_expires_at) {
+        const dLeft = Math.ceil((a.subscription_expires_at - nowSec) / 86400);
+        const dtStr = fmtDateShort(a.subscription_expires_at);
+        let bdg = "";
+        if (dLeft <= 0) bdg = `<span class="badge danger">${esc(tr("vpn_expired_badge"))}</span>`;
+        else if (dLeft <= 7) bdg = `<span class="badge warn">${esc(tr("vpn_soon_badge", { d: dLeft }))}</span>`;
+        else bdg = `<span class="muted">${esc(tr("vpn_days_left", { d: dLeft }))}</span>`;
+        const tags = [];
+        if (a.subscription_expires_manual) tags.push(tr("vpn_manual_tag"));
+        else if (a.subscription_renew === true) tags.push(tr("vpn_autorenew_on"));
+        else if (a.subscription_renew === false) tags.push(tr("vpn_autorenew_off"));
+        expHtml = `<div class="vpn-cell-main" style="min-width:140px;"><div>${esc(dtStr)} ${bdg}</div>${tags.length ? `<div class="vpn-cell-sub">${esc(tags.join(", "))}</div>` : ""}</div>`;
+      }
+
+      const planLine = a.plan ? `<div style="font-size:12px;font-weight:600;">${esc(a.plan)}${a.provider === "proton" ? ` (T${a.max_tier})` : ""}</div>` : "";
+      const confBtn = `<button type="button" class="link-btn" data-vpn-view="${esc(a.id)}">${a.conf_count}/${a.recommended_limit}</button>`;
+      const keysLine = `<div class="vpn-cell-sub">${esc(tr("vpn_keys_label", { used: a.remote_keys_count || 0, max: a.max_keys || 50 }))}</div>`;
+
+      let statusBadge = `<span class="badge ok">${esc(tr("vpn_status_connected"))}</span>`;
+      if (a.proxy_error) {
+        statusBadge = `<span class="badge danger">${esc(tr("vpn_status_proxy_err"))}</span>`;
+      } else if (a.status === "needs_reauth") {
+        statusBadge = `<span class="badge warn">${esc(tr("vpn_status_reauth"))}</span>`;
+      }
+      const errHtml = a.last_error ? `<div class="vpn-err-text">${esc(a.last_error)}</div>` : "";
+      const isSyncing = vpnSyncingId === a.id || vpnSyncingBulk;
+      return `<tr>
+        <td><input type="checkbox" data-vpn-chk="${esc(a.id)}" ${checked}></td>
+        <td>
+          <div class="vpn-cell-main">
+            <div class="vpn-cell-title">${provBadge}<span>${esc(a.label)}</span></div>
+            ${a.account_email ? `<div class="vpn-cell-sub">${esc(a.account_email)}</div>` : ""}
+            ${proxyLine}
+            ${noteLine}
+          </div>
+        </td>
+        <td>${planLine}${expHtml}</td>
+        <td><div>${confBtn} <span class="muted">(${a.healthy_conf_count} ok)</span></div>${keysLine}</td>
+        <td><div class="vpn-cell-main" style="min-width:120px;"><div>${statusBadge}</div>${errHtml}</div></td>
+        <td>
+          <div class="row-actions">
+            <button type="button" class="small primary" data-vpn-gen="${esc(a.id)}">${esc(tr("vpn_act_gen"))}</button>
+            <button type="button" class="small" data-vpn-sync="${esc(a.id)}" ${isSyncing ? "disabled" : ""}>${esc(isSyncing ? "..." : tr("vpn_act_sync"))}</button>
+            <button type="button" class="small" data-vpn-relogin="${esc(a.id)}" ${!state.vpn_login_available ? "disabled" : ""}>${esc(tr("vpn_act_relogin"))}</button>
+            <button type="button" class="small" data-vpn-edit="${esc(a.id)}">${esc(tr("vpn_act_edit"))}</button>
+            <button type="button" class="small danger" data-vpn-del="${esc(a.id)}">${esc(tr("vpn_act_del"))}</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join("");
   }
 
   function render() {
@@ -855,6 +1765,8 @@
     }
 
     const managed = !!state.managed;
+    $("view-tabs").classList.toggle("hidden", !managed);
+    if (!managed && activeView !== "tunnels") switchView("tunnels");
     $("btn-start").classList.toggle("hidden", !managed || state.running);
     $("btn-stop").classList.toggle("hidden", !managed || !state.running);
     const reloadBtn = $("btn-reload");
@@ -882,19 +1794,27 @@
     }
 
     const files = state.conf_files || [];
+    const confLinks = state.conf_links || {};
     $("conf-count").textContent = files.length + " " + (files.length === 1 ? tr("file_one") : tr("file_many"));
     $("btn-clear-confs").classList.toggle("hidden", files.length === 0);
     const cl = $("conf-list");
     if (files.length === 0) {
       cl.innerHTML = `<div class="muted" style="text-align:center;padding:8px;">${esc(tr("no_confs"))}</div>`;
     } else {
-      cl.innerHTML = files.map((f) => (
-        `<div class="conf-item"><span title="${esc(f)}">${esc(f)}</span>` +
-        `<button class="small danger" data-del="${esc(f)}">${esc(tr("remove"))}</button></div>`
-      )).join("");
+      cl.innerHTML = files.map((f) => {
+        const lk = confLinks[f];
+        const bdg = lk
+          ? (lk.provider === "surfshark"
+            ? `<span class="badge ss" title="${esc(lk.label || "")}">SS</span>`
+            : `<span class="badge pt" title="${esc(lk.label || "")}">PT</span>`)
+          : "";
+        return `<div class="conf-item"><div class="conf-name">${bdg}<span title="${esc(f)}">${esc(f)}</span></div>` +
+          `<button class="small danger" data-del="${esc(f)}">${esc(tr("remove"))}</button></div>`;
+      }).join("");
     }
 
     const tunnels = state.tunnels || [];
+    $("tab-tunnels-count").textContent = String(tunnels.length);
     let recentHs = 0;
     let totalBytes = 0;
     for (const t of tunnels) {
@@ -908,8 +1828,18 @@
     $("st-conns").textContent = String(state.active_conns || 0);
     $("st-traffic").textContent = fmtBytes(totalBytes);
 
+    const chip = $("vpn-filter-chip");
+    if (vpnFilterAccountId) {
+      const acc = (state.vpn_accounts || []).find((a) => a.id === vpnFilterAccountId);
+      const name = acc ? acc.label : vpnFilterAccountId;
+      chip.classList.remove("hidden");
+      $("vpn-filter-chip-text").textContent = tr("vpn_filter_prefix", { name });
+    } else {
+      chip.classList.add("hidden");
+    }
+
     const visible = getVisibleTunnels();
-    const isFiltered = scope !== "all" || filterQuery.trim().length > 0;
+    const isFiltered = scope !== "all" || filterQuery.trim().length > 0 || !!vpnFilterAccountId;
     $("btn-copy-all").textContent = isFiltered
       ? `${tr("copy_filtered")} (${visible.length})`
       : tr("copy_all");
@@ -917,29 +1847,28 @@
     const tbody = $("tunnel-rows");
     if (tunnels.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" class="empty">${esc(tr("empty_tunnels"))}</td></tr>`;
-      return;
-    }
-    if (visible.length === 0) {
+    } else if (visible.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" class="empty">${esc(tr("empty_match"))}</td></tr>`;
-      return;
+    } else {
+      tbody.innerHTML = visible.map((t) => {
+        const hs = fmtHandshake(t.last_handshake_epoch);
+        const traffic = `${fmtBytes(t.rx_bytes)} / ${fmtBytes(t.tx_bytes)}`;
+        const exitIp = t.exit_ip ? esc(t.exit_ip) : `<span class="muted">${esc(tr("not_probed"))}</span>`;
+        return `<tr>
+          <td class="mono">:${t.port}</td>
+          <td>${esc(t.name)}</td>
+          <td class="mono">${esc(t.endpoint || "Kernel")}</td>
+          <td><span class="dot ${hs.cls}" style="display:inline-block;margin-right:6px;"></span>${esc(hs.label)}</td>
+          <td class="mono">${traffic}</td>
+          <td class="mono">${exitIp}</td>
+          <td>
+            <button class="small" data-copy="${t.port}">${esc(tr("copy"))}</button>
+            <button class="small" data-probe="${t.port}">${esc(tr("probe"))}</button>
+          </td>
+        </tr>`;
+      }).join("");
     }
-    tbody.innerHTML = visible.map((t) => {
-      const hs = fmtHandshake(t.last_handshake_epoch);
-      const traffic = `${fmtBytes(t.rx_bytes)} / ${fmtBytes(t.tx_bytes)}`;
-      const exitIp = t.exit_ip ? esc(t.exit_ip) : `<span class="muted">${esc(tr("not_probed"))}</span>`;
-      return `<tr>
-        <td class="mono">:${t.port}</td>
-        <td>${esc(t.name)}</td>
-        <td class="mono">${esc(t.endpoint || "Kernel")}</td>
-        <td><span class="dot ${hs.cls}" style="display:inline-block;margin-right:6px;"></span>${esc(hs.label)}</td>
-        <td class="mono">${traffic}</td>
-        <td class="mono">${exitIp}</td>
-        <td>
-          <button class="small" data-copy="${t.port}">${esc(tr("copy"))}</button>
-          <button class="small" data-probe="${t.port}">${esc(tr("probe"))}</button>
-        </td>
-      </tr>`;
-    }).join("");
+    if (managed) renderVpn();
   }
 
   async function refresh() {
@@ -1210,6 +2139,633 @@
     localStorage.setItem("wiremux_lang", lang);
     applyI18nStatic();
     render();
+  });
+
+  $("tab-tunnels").addEventListener("click", () => switchView("tunnels"));
+  $("tab-vpn").addEventListener("click", () => switchView("vpn"));
+  $("vpn-filter-chip-clear").addEventListener("click", () => {
+    vpnFilterAccountId = "";
+    render();
+  });
+
+  $("vpn-search").addEventListener("input", (ev) => {
+    vpnSearch = ev.target.value || "";
+    renderVpn();
+  });
+  $("vpn-provider-filter").addEventListener("change", (ev) => {
+    vpnProvFilter = ev.target.value || "all";
+    renderVpn();
+  });
+  $("vpn-status-filter").addEventListener("change", (ev) => {
+    vpnStatusFilter = ev.target.value || "all";
+    renderVpn();
+  });
+  $("btn-vpn-filter-expiring").addEventListener("click", () => {
+    vpnStatusFilter = "expiring";
+    $("vpn-status-filter").value = "expiring";
+    renderVpn();
+  });
+  $("btn-vpn-del-expired").addEventListener("click", () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const list = ((state && state.vpn_accounts) || []).filter((a) => isVpnExpired(a, nowSec));
+    if (list.length > 0) openDeleteModal(list);
+  });
+
+  $("vpn-select-all").addEventListener("change", (ev) => {
+    const filtered = getFilteredVpnAccounts();
+    for (const a of filtered) {
+      if (ev.target.checked) vpnSelected.add(a.id);
+      else vpnSelected.delete(a.id);
+    }
+    renderVpn();
+  });
+
+  function stopDlgPoll() {
+    if (dlgPollTimer !== null) {
+      clearInterval(dlgPollTimer);
+      dlgPollTimer = null;
+    }
+  }
+
+  function renderDlgCountries() {
+    $("vpn-dlg-countries").innerHTML = VPN_COUNTRIES.map((cc) => {
+      const active = dlgCountries.includes(cc) ? " active" : "";
+      return `<button type="button" class="cc-chip${active}" data-cc="${cc}">${cc}</button>`;
+    }).join("");
+  }
+
+  function updateDlgSafetyAndPresets() {
+    const prov = dlgAccount ? dlgAccount.provider : dlgProvider;
+    const isGen = dlgMode === "generate" && !!dlgAccount;
+    const maxBatch = prov === "proton" ? Math.max(1, (dlgAccount && dlgAccount.recommended_limit) || 10) : 50;
+    const safeLim = prov === "surfshark" ? 30 : ((dlgAccount && dlgAccount.recommended_limit) || 10);
+    const presets = prov === "proton" ? Array.from(new Set([1, 2, 5, maxBatch].filter((n) => n <= maxBatch))) : [5, 10, 20];
+    const inp = $("vpn-dlg-count");
+    inp.min = isGen ? "1" : "0";
+    inp.max = String(maxBatch);
+    const curVal = Math.max(0, Math.min(maxBatch, Number(inp.value) || 0));
+    $("vpn-dlg-presets").innerHTML = presets.map((n) => (
+      `<button type="button" class="small${curVal === n ? " primary" : ""}" data-preset="${n}">${n}</button>`
+    )).join("");
+    const existing = dlgAccount ? (dlgAccount.conf_count || 0) : 0;
+    const total = existing + curVal;
+    const warnEl = $("vpn-dlg-safety-warn");
+    if (curVal > 0 && total > safeLim) {
+      warnEl.classList.remove("hidden");
+      warnEl.textContent = tr("vpn_safety_warn", { total, limit: safeLim });
+    } else {
+      warnEl.classList.add("hidden");
+    }
+    const provName = prov === "proton" ? "Proton VPN" : "Surfshark";
+    const subBtn = $("btn-vpn-dlg-submit");
+    if (isGen) {
+      subBtn.textContent = tr("vpn_gen_now");
+    } else if (curVal > 0) {
+      subBtn.textContent = tr("vpn_connect_and_gen", { n: curVal });
+    } else {
+      subBtn.textContent = tr("vpn_connect_only", { provider: provName });
+    }
+  }
+
+  function populateLocalTunnelPicker() {
+    const sel = $("vpn-dlg-tunnel-pick");
+    const tunnels = (state && state.tunnels) || [];
+    const opts = [`<option value="">${esc(tr("vpn_manual_proxy_opt"))}</option>`];
+    const host = (state && state.listen_host && state.listen_host !== "0.0.0.0") ? state.listen_host : "127.0.0.1";
+    for (const t of tunnels) {
+      const ipTxt = t.exit_ip ? ` (${t.exit_ip})` : "";
+      const url = `http://${host}:${t.port}`;
+      opts.push(`<option value="${esc(url)}">${esc(t.name)} :${t.port}${esc(ipTxt)}</option>`);
+    }
+    sel.innerHTML = opts.join("");
+  }
+
+  function openVpnModal(mode, account, initCount, initCountries) {
+    stopDlgPoll();
+    dlgSessionId = null;
+    dlgBusy = false;
+    dlgMode = mode;
+    dlgAccount = account || null;
+    dlgProvider = account ? account.provider : "surfshark";
+    dlgCountries = Array.isArray(initCountries) && initCountries.length
+      ? initCountries.slice()
+      : ["US", "CA", "GB", "AU", "JP", "SG"];
+
+    const isGen = mode === "generate" && !!account;
+    $("vpn-dlg-title").textContent = isGen
+      ? tr("vpn_dlg_gen_title", { name: account.label })
+      : (account ? tr("vpn_dlg_reauth_title", { name: account.label }) : tr("vpn_dlg_connect_title"));
+
+    $("vpn-dlg-provider-wrap").classList.toggle("hidden", isGen || !!account);
+    $("vpn-dlg-label-wrap").classList.toggle("hidden", isGen);
+    $("vpn-dlg-proxy-wrap").classList.toggle("hidden", isGen);
+    $("vpn-dlg-count-lbl").textContent = isGen ? tr("vpn_count_gen") : tr("vpn_count_connect");
+    $("vpn-dlg-count-hint").textContent = isGen ? "" : tr("vpn_count_zero_hint");
+    $("vpn-dlg-label").value = account ? (account.label || "") : "";
+
+    for (const b of $("vpn-dlg").querySelectorAll(".provider-card")) {
+      b.classList.toggle("active", b.dataset.prov === dlgProvider);
+    }
+
+    const pModeSel = $("vpn-dlg-proxy-mode");
+    const hasSaved = !!(account && account.proxy && account.proxy.server);
+    const savedOpt = pModeSel.querySelector('option[value="account"]');
+    savedOpt.classList.toggle("hidden", !hasSaved);
+    pModeSel.value = hasSaved ? "account" : "default";
+    $("vpn-dlg-proxy-custom").classList.add("hidden");
+    $("vpn-dlg-proxy-url").value = "";
+    $("vpn-dlg-proxy-user").value = "";
+    $("vpn-dlg-proxy-pass").value = "";
+    $("vpn-dlg-save-proxy").checked = true;
+    populateLocalTunnelPicker();
+
+    let defaultCount = 10;
+    if (typeof initCount === "number") defaultCount = initCount;
+    else if (isGen) {
+      const lim = account.recommended_limit || (dlgProvider === "proton" ? 10 : 25);
+      const left = Math.max(0, lim - (account.conf_count || 0));
+      defaultCount = left > 0 ? Math.min(5, left) : 1;
+    } else if (account) {
+      defaultCount = 0;
+    } else {
+      defaultCount = dlgProvider === "proton" ? 5 : 10;
+    }
+    $("vpn-dlg-count").value = String(defaultCount);
+    $("vpn-dlg-ka").value = "";
+    $("vpn-dlg-progress").classList.add("hidden");
+    $("btn-vpn-dlg-submit").disabled = false;
+    $("btn-vpn-dlg-close").disabled = false;
+
+    const showReauth = isGen && account.status === "needs_reauth";
+    $("vpn-dlg-reauth-box").classList.toggle("hidden", !showReauth);
+    if (showReauth) {
+      $("vpn-dlg-reauth-msg").textContent = account.last_error || tr("vpn_status_reauth");
+    }
+
+    renderDlgCountries();
+    updateDlgSafetyAndPresets();
+    $("vpn-dlg").classList.remove("hidden");
+  }
+
+  function closeVpnModal(force) {
+    if (!force && (dlgBusy || dlgSessionId)) return;
+    stopDlgPoll();
+    dlgSessionId = null;
+    dlgBusy = false;
+    $("vpn-dlg").classList.add("hidden");
+  }
+
+  async function pollConnectSession(sid) {
+    try {
+      const s = await apiReq("GET", "/api/vpn/connect/status?id=" + encodeURIComponent(sid));
+      $("vpn-dlg-progress-msg").textContent = s.message || s.status || "";
+      if (s.status === "succeeded") {
+        stopDlgPoll();
+        dlgSessionId = null;
+        dlgBusy = false;
+        showToast(s.message || "Connected");
+        await refresh();
+        closeVpnModal(true);
+      } else if (s.status === "failed" || s.status === "cancelled") {
+        stopDlgPoll();
+        dlgSessionId = null;
+        dlgBusy = false;
+        $("vpn-dlg-progress").classList.add("hidden");
+        $("btn-vpn-dlg-submit").disabled = false;
+        $("btn-vpn-dlg-close").disabled = false;
+        if (s.status === "failed") showToast(s.error || s.message || "Failed", true);
+        await refresh();
+      }
+    } catch {
+      // ignore transient poll error
+    }
+  }
+
+  $("btn-vpn-connect").addEventListener("click", () => openVpnModal("connect", null));
+  $("btn-vpn-dlg-close").addEventListener("click", () => closeVpnModal(false));
+  $("btn-vpn-dlg-switch-reauth").addEventListener("click", () => {
+    if (!dlgAccount) return;
+    const cnt = Math.max(1, Number($("vpn-dlg-count").value) || 1);
+    const ccs = dlgCountries.slice();
+    openVpnModal("connect", dlgAccount, cnt, ccs);
+  });
+  $("btn-vpn-dlg-cancel-login").addEventListener("click", async () => {
+    if (!dlgSessionId) return;
+    try { await apiPost("/api/vpn/connect/cancel", { session_id: dlgSessionId }); } catch {}
+    stopDlgPoll();
+    dlgSessionId = null;
+    dlgBusy = false;
+    $("vpn-dlg-progress").classList.add("hidden");
+    $("btn-vpn-dlg-submit").disabled = false;
+    $("btn-vpn-dlg-close").disabled = false;
+  });
+
+  $("vpn-dlg").addEventListener("click", (ev) => {
+    if (ev.target === $("vpn-dlg")) closeVpnModal(false);
+    const provBtn = ev.target.closest(".provider-card[data-prov]");
+    if (provBtn && !dlgSessionId) {
+      dlgProvider = provBtn.dataset.prov;
+      for (const b of $("vpn-dlg").querySelectorAll(".provider-card")) {
+        b.classList.toggle("active", b === provBtn);
+      }
+      $("vpn-dlg-count").value = dlgProvider === "proton" ? "5" : "10";
+      updateDlgSafetyAndPresets();
+      return;
+    }
+    const presetBtn = ev.target.closest("button[data-preset]");
+    if (presetBtn && !dlgSessionId) {
+      $("vpn-dlg-count").value = presetBtn.dataset.preset;
+      updateDlgSafetyAndPresets();
+      return;
+    }
+    const ccBtn = ev.target.closest("button[data-cc]");
+    if (ccBtn && !dlgSessionId) {
+      const cc = ccBtn.dataset.cc;
+      if (dlgCountries.includes(cc)) {
+        if (dlgCountries.length > 1) dlgCountries = dlgCountries.filter((x) => x !== cc);
+      } else {
+        dlgCountries.push(cc);
+      }
+      renderDlgCountries();
+      return;
+    }
+    const cpBtn = ev.target.closest("button[data-cc-preset]");
+    if (cpBtn && !dlgSessionId) {
+      const p = cpBtn.dataset.ccPreset;
+      dlgCountries = p === "asia" ? VPN_ASIA.slice() : (p === "west" ? VPN_WEST.slice() : VPN_COUNTRIES.slice());
+      renderDlgCountries();
+    }
+  });
+
+  $("vpn-dlg-count").addEventListener("input", updateDlgSafetyAndPresets);
+  $("vpn-dlg-proxy-mode").addEventListener("change", (ev) => {
+    $("vpn-dlg-proxy-custom").classList.toggle("hidden", ev.target.value !== "proxy");
+  });
+  $("vpn-dlg-tunnel-pick").addEventListener("change", (ev) => {
+    if (!ev.target.value) return;
+    $("vpn-dlg-proxy-url").value = ev.target.value;
+    $("vpn-dlg-proxy-user").value = (state && state.user) || "";
+    $("vpn-dlg-proxy-pass").value = (state && state.pass) || "";
+  });
+
+  $("btn-vpn-dlg-submit").addEventListener("click", async () => {
+    if (dlgBusy || dlgSessionId) return;
+    const prov = dlgAccount ? dlgAccount.provider : dlgProvider;
+    const kaRaw = $("vpn-dlg-ka").value;
+    const ka = kaRaw === "" ? null : Number(kaRaw);
+    const count = Math.max(0, Number($("vpn-dlg-count").value) || 0);
+
+    if (dlgMode === "generate" && dlgAccount) {
+      if (dlgAccount.status === "needs_reauth") {
+        openVpnModal("connect", dlgAccount, Math.max(1, count), dlgCountries.slice());
+        return;
+      }
+      dlgBusy = true;
+      $("btn-vpn-dlg-submit").disabled = true;
+      $("btn-vpn-dlg-close").disabled = true;
+      $("vpn-dlg-progress").classList.remove("hidden");
+      $("vpn-dlg-progress-msg").textContent = "Generating configs via saved session...";
+      try {
+        const res = await apiPost("/api/vpn/accounts/" + encodeURIComponent(dlgAccount.id) + "/generate", {
+          count: Math.max(1, count),
+          countries: dlgCountries,
+          keepalive: ka
+        });
+        await refresh();
+        if (res.needs_reauth) {
+          dlgBusy = false;
+          $("vpn-dlg-progress").classList.add("hidden");
+          $("btn-vpn-dlg-submit").disabled = false;
+          $("btn-vpn-dlg-close").disabled = false;
+          $("vpn-dlg-reauth-box").classList.remove("hidden");
+          $("vpn-dlg-reauth-msg").textContent = res.error || tr("vpn_status_reauth");
+          return;
+        }
+        if (res.ok === false) {
+          showToast(res.error || "Failed", true);
+        } else {
+          showToast(tr("vpn_toast_gen_ok", { n: res.added_count || 0 }));
+          closeVpnModal(true);
+          return;
+        }
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        dlgBusy = false;
+        $("vpn-dlg-progress").classList.add("hidden");
+        $("btn-vpn-dlg-submit").disabled = false;
+        $("btn-vpn-dlg-close").disabled = false;
+      }
+      return;
+    }
+
+    const pMode = $("vpn-dlg-proxy-mode").value;
+    const payload = {
+      provider: prov,
+      label: $("vpn-dlg-label").value.trim(),
+      account_id: dlgAccount ? dlgAccount.id : "",
+      auto_count: count,
+      countries: dlgCountries,
+      keepalive: ka,
+      timeout: 300,
+      proxy_mode: pMode,
+      save_proxy: $("vpn-dlg-save-proxy").checked
+    };
+    if (pMode === "proxy") {
+      const srv = $("vpn-dlg-proxy-url").value.trim();
+      if (!srv) {
+        showToast("Proxy URL is required", true);
+        return;
+      }
+      payload.proxy = {
+        server: srv,
+        username: $("vpn-dlg-proxy-user").value.trim(),
+        password: $("vpn-dlg-proxy-pass").value
+      };
+    }
+
+    dlgBusy = true;
+    $("btn-vpn-dlg-submit").disabled = true;
+    $("btn-vpn-dlg-close").disabled = true;
+    try {
+      const r = await apiPost("/api/vpn/connect", payload);
+      dlgSessionId = r.session_id;
+      $("vpn-dlg-progress").classList.remove("hidden");
+      $("vpn-dlg-progress-msg").textContent = r.message || "Waiting for sign-in...";
+      stopDlgPoll();
+      dlgPollTimer = setInterval(() => pollConnectSession(dlgSessionId), 1500);
+    } catch (e) {
+      dlgBusy = false;
+      $("btn-vpn-dlg-submit").disabled = false;
+      $("btn-vpn-dlg-close").disabled = false;
+      showToast(e.message, true);
+    }
+  });
+
+  function openEditModal(acc) {
+    editAccount = acc;
+    editBusy = false;
+    $("vpn-edit-label").value = acc.label || "";
+    $("vpn-edit-expiry").value = toDateInputVal(acc.subscription_expires_at);
+    $("vpn-edit-note").value = acc.subscription_note || "";
+    const hasPx = !!(acc.proxy && acc.proxy.server);
+    $("vpn-edit-proxy-mode").value = hasPx ? "proxy" : "default";
+    $("vpn-edit-proxy-box").classList.toggle("hidden", !hasPx);
+    $("vpn-edit-proxy-url").value = hasPx ? acc.proxy.server : "";
+    $("vpn-edit-proxy-user").value = hasPx ? (acc.proxy.username || "") : "";
+    $("vpn-edit-proxy-pass").value = "";
+    $("btn-vpn-edit-rm-proxy").classList.toggle("hidden", !hasPx);
+    $("vpn-edit-dlg").classList.remove("hidden");
+  }
+
+  function closeEditModal(force) {
+    if (!force && editBusy) return;
+    editAccount = null;
+    $("vpn-edit-dlg").classList.add("hidden");
+  }
+
+  $("btn-vpn-edit-close").addEventListener("click", () => closeEditModal(false));
+  $("vpn-edit-dlg").addEventListener("click", (ev) => {
+    if (ev.target === $("vpn-edit-dlg")) closeEditModal(false);
+    const addBtn = ev.target.closest("button[data-exp-add]");
+    if (addBtn) {
+      const months = Number(addBtn.dataset.expAdd);
+      const d = new Date();
+      d.setMonth(d.getMonth() + months);
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      $("vpn-edit-expiry").value = `${d.getFullYear()}-${mm}-${dd}`;
+    }
+  });
+  $("btn-vpn-edit-clear-exp").addEventListener("click", () => {
+    $("vpn-edit-expiry").value = "";
+  });
+  $("vpn-edit-proxy-mode").addEventListener("change", (ev) => {
+    $("vpn-edit-proxy-box").classList.toggle("hidden", ev.target.value !== "proxy");
+  });
+  $("btn-vpn-edit-rm-proxy").addEventListener("click", async () => {
+    if (!editAccount || editBusy) return;
+    editBusy = true;
+    try {
+      await apiReq("PATCH", "/api/vpn/accounts/" + encodeURIComponent(editAccount.id), { clear_proxy: true });
+      showToast(tr("vpn_toast_proxy_rm"));
+      closeEditModal(true);
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      editBusy = false;
+    }
+  });
+  $("btn-vpn-edit-save").addEventListener("click", async () => {
+    if (!editAccount || editBusy) return;
+    const prevDate = toDateInputVal(editAccount.subscription_expires_at);
+    const curDate = $("vpn-edit-expiry").value.trim();
+    const payload = {
+      label: $("vpn-edit-label").value.trim() || editAccount.label,
+      subscription_note: $("vpn-edit-note").value.trim()
+    };
+    if (curDate !== prevDate) {
+      if (!curDate) payload.clear_subscription_expires_at = true;
+      else payload.subscription_expires_at = curDate;
+    }
+    const pMode = $("vpn-edit-proxy-mode").value;
+    if (pMode === "default") {
+      if (editAccount.proxy && editAccount.proxy.server) payload.clear_proxy = true;
+    } else {
+      const srv = $("vpn-edit-proxy-url").value.trim();
+      if (!srv) {
+        showToast("Proxy URL is required", true);
+        return;
+      }
+      payload.proxy = {
+        server: srv,
+        username: $("vpn-edit-proxy-user").value.trim(),
+        password: $("vpn-edit-proxy-pass").value
+      };
+    }
+    editBusy = true;
+    try {
+      await apiReq("PATCH", "/api/vpn/accounts/" + encodeURIComponent(editAccount.id), payload);
+      showToast(tr("vpn_toast_saved"));
+      closeEditModal(true);
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      editBusy = false;
+    }
+  });
+
+  function openDeleteModal(list) {
+    delTargets = list;
+    delBusy = false;
+    const totalConfs = list.reduce((s, a) => s + (a.conf_count || 0), 0);
+    $("vpn-del-summary").textContent = tr("vpn_del_summary", { n: list.length, c: totalConfs });
+    $("vpn-del-confs").checked = true;
+    $("vpn-del-revoke").checked = true;
+    $("vpn-del-dlg").classList.remove("hidden");
+  }
+
+  function closeDeleteModal(force) {
+    if (!force && delBusy) return;
+    delTargets = [];
+    $("vpn-del-dlg").classList.add("hidden");
+  }
+
+  $("btn-vpn-del-close").addEventListener("click", () => closeDeleteModal(false));
+  $("vpn-del-dlg").addEventListener("click", (ev) => {
+    if (ev.target === $("vpn-del-dlg")) closeDeleteModal(false);
+  });
+  $("btn-vpn-del-confirm").addEventListener("click", async () => {
+    if (!delTargets.length || delBusy) return;
+    delBusy = true;
+    $("btn-vpn-del-confirm").disabled = true;
+    $("btn-vpn-del-close").disabled = true;
+    const deleteConfs = $("vpn-del-confs").checked;
+    const revokeKeys = $("vpn-del-revoke").checked;
+    try {
+      let deletedAcc = 0;
+      let deletedConfs = 0;
+      let revokedKeys = 0;
+      let skipped = 0;
+      if (delTargets.length === 1) {
+        const res = await apiReq(
+          "DELETE",
+          `/api/vpn/accounts/${encodeURIComponent(delTargets[0].id)}?delete_confs=${deleteConfs}&revoke_remote_keys=${revokeKeys}`
+        );
+        deletedAcc = 1;
+        deletedConfs = res.deleted_confs || 0;
+        revokedKeys = res.revoked_keys || 0;
+      } else {
+        const res = await apiPost("/api/vpn/batch-delete", {
+          ids: delTargets.map((a) => a.id),
+          delete_confs: deleteConfs,
+          revoke_remote_keys: revokeKeys
+        });
+        deletedAcc = res.deleted_accounts || 0;
+        deletedConfs = res.deleted_confs || 0;
+        revokedKeys = res.revoked_keys || 0;
+        skipped = Array.isArray(res.skipped_busy) ? res.skipped_busy.length : 0;
+      }
+      for (const a of delTargets) vpnSelected.delete(a.id);
+      if (vpnFilterAccountId && delTargets.some((a) => a.id === vpnFilterAccountId)) {
+        vpnFilterAccountId = "";
+      }
+      showToast(tr("vpn_toast_del_ok", { a: deletedAcc, c: deletedConfs, r: revokedKeys }));
+      if (skipped > 0) showToast(tr("vpn_toast_del_skip", { s: skipped }), true);
+      closeDeleteModal(true);
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      delBusy = false;
+      $("btn-vpn-del-confirm").disabled = false;
+      $("btn-vpn-del-close").disabled = false;
+    }
+  });
+
+  async function runSyncBulk(ids) {
+    if (vpnSyncingBulk) return;
+    vpnSyncingBulk = true;
+    $("btn-vpn-sync-all").disabled = true;
+    $("btn-vpn-sync-all").textContent = tr("vpn_syncing");
+    renderVpn();
+    try {
+      const r = await apiPost("/api/vpn/sync-all", { ids });
+      showToast(tr("vpn_toast_sync_all", {
+        t: r.synced_count || 0,
+        ok: r.ok_count || 0,
+        re: r.reauth_count || 0,
+        err: r.error_count || 0
+      }));
+      if (ids.length > 0) vpnSelected.clear();
+      await refresh();
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      vpnSyncingBulk = false;
+      $("btn-vpn-sync-all").disabled = false;
+      $("btn-vpn-sync-all").textContent = tr("vpn_sync_all");
+      renderVpn();
+    }
+  }
+
+  $("btn-vpn-sync-all").addEventListener("click", () => runSyncBulk([]));
+  $("btn-vpn-bulk-sync").addEventListener("click", () => runSyncBulk(Array.from(vpnSelected)));
+  $("btn-vpn-bulk-del").addEventListener("click", () => {
+    const list = ((state && state.vpn_accounts) || []).filter((a) => vpnSelected.has(a.id));
+    if (list.length > 0) openDeleteModal(list);
+  });
+
+  $("vpn-rows").addEventListener("change", (ev) => {
+    const chk = ev.target.closest("input[data-vpn-chk]");
+    if (!chk) return;
+    if (chk.checked) vpnSelected.add(chk.dataset.vpnChk);
+    else vpnSelected.delete(chk.dataset.vpnChk);
+    renderVpn();
+  });
+
+  $("vpn-rows").addEventListener("click", async (ev) => {
+    const accounts = (state && state.vpn_accounts) || [];
+    const byId = (id) => accounts.find((a) => a.id === id);
+
+    const viewBtn = ev.target.closest("button[data-vpn-view]");
+    if (viewBtn) {
+      vpnFilterAccountId = viewBtn.dataset.vpnView;
+      switchView("tunnels");
+      render();
+      return;
+    }
+    const genBtn = ev.target.closest("button[data-vpn-gen]");
+    if (genBtn) {
+      const a = byId(genBtn.dataset.vpnGen);
+      if (a) openVpnModal("generate", a);
+      return;
+    }
+    const relBtn = ev.target.closest("button[data-vpn-relogin]");
+    if (relBtn) {
+      const a = byId(relBtn.dataset.vpnRelogin);
+      if (a) openVpnModal("connect", a);
+      return;
+    }
+    const editBtn = ev.target.closest("button[data-vpn-edit]");
+    if (editBtn) {
+      const a = byId(editBtn.dataset.vpnEdit);
+      if (a) openEditModal(a);
+      return;
+    }
+    const delBtn = ev.target.closest("button[data-vpn-del]");
+    if (delBtn) {
+      const a = byId(delBtn.dataset.vpnDel);
+      if (a) openDeleteModal([a]);
+      return;
+    }
+    const syncBtn = ev.target.closest("button[data-vpn-sync]");
+    if (syncBtn) {
+      const id = syncBtn.dataset.vpnSync;
+      vpnSyncingId = id;
+      renderVpn();
+      try {
+        const r = await apiPost("/api/vpn/accounts/" + encodeURIComponent(id) + "/sync", {});
+        if (r.needs_reauth) showToast(r.error || tr("vpn_status_reauth"), true);
+        else if (r.ok === false) showToast(r.error || "Sync failed", true);
+        else showToast(tr("vpn_toast_synced"));
+        await refresh();
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        vpnSyncingId = null;
+        renderVpn();
+      }
+    }
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    if (!$("vpn-dlg").classList.contains("hidden")) closeVpnModal(false);
+    else if (!$("vpn-edit-dlg").classList.contains("hidden")) closeEditModal(false);
+    else if (!$("vpn-del-dlg").classList.contains("hidden")) closeDeleteModal(false);
   });
 
   applyI18nStatic();

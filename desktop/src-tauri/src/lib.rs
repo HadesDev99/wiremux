@@ -95,6 +95,7 @@ pub fn run() {
                 allow_ips: Vec::new(),
                 keepalive: -1,
                 state_file: Some(env_path.clone()),
+                vpn_dir: Some(data_dir.join("vpn")),
             };
             let cfg = ManagedController::load_persisted(&env_path, defaults);
             let confs_dir = cfg.confs_dir.clone();
@@ -193,6 +194,7 @@ pub fn run() {
                         }
                     }
                     "quit" => {
+                        wiremux::cdp::shutdown_all_browsers();
                         if let Some(st) = app.try_state::<DesktopState>() {
                             if let Some(tx) = st.shutdown_tx.lock().ok().and_then(|mut g| g.take())
                             {
@@ -235,6 +237,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::ExitRequested { .. } | RunEvent::Exit = event {
+            wiremux::cdp::shutdown_all_browsers();
             if let Some(st) = app_handle.try_state::<DesktopState>() {
                 if let Some(tx) = st.shutdown_tx.lock().ok().and_then(|mut g| g.take()) {
                     let _ = tx.send(());

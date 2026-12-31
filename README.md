@@ -55,6 +55,7 @@ Key architectural guarantees:
 * **Sticky port allocation**: `port_map.json` keys each slot by `SHA-256(PrivateKey)`. Removing or adding `.conf` files never shifts ports of existing active tunnels.
 * **True zero-downtime `SIGHUP` hot reload**: scaling tunnels reconciles only added, changed, or removed listeners in memory while keeping untouched sockets and active connections alive.
 * **One shared UI across Web and Desktop**: `ui/index.html` is compiled directly into `wiremux` (`include_str!`) with zero Node or CDN dependencies. Both `--web` and the Tauri v2 Desktop app serve the exact same interface.
+* **Built-in Surfshark and Proton VPN account management**: In managed `run` and Desktop modes, sign in directly via your locally installed Chrome, Chromium, Brave, or Microsoft Edge browser to manage accounts, track subscription expiry, route logins through optional proxies, sync keys, and generate WireGuard `.conf` batches by country without extra TLS dependencies.
 
 ## Installation & Quick Start
 
@@ -209,6 +210,7 @@ All `/api/*` endpoints require either HTTP Basic Auth (`Authorization: Basic ...
 | `POST /api/config` | Managed (`run` / Desktop) | Updates `confs_dir`, `start_port`, `listen_host`, `public_host`, `keepalive`, `user`, `pass` |
 | `POST /api/start`, `/api/stop`, `/api/reload` | Managed (`run` / Desktop) | Starts, stops, or reloads userspace WireGuard tunnels |
 | `POST /api/upload`, `/api/delete` | Managed (`run` / Desktop) | Validates and imports (`<= 64 KB`) or removes a `.conf` file by strict basename |
+| `GET/POST/PATCH/DELETE /api/vpn/*` | Managed (`run` / Desktop) | Surfshark and Proton VPN account login, sync, batch `.conf` generation, metadata update, and deletion |
 
 ## Troubleshooting
 

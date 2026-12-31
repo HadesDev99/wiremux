@@ -250,6 +250,7 @@ fn cmd_run(rest: &[String], state_dir: &Path) -> Result<(), String> {
             allow_ips,
             keepalive,
             state_file: None,
+            vpn_dir: None,
         };
         let workers = std::thread::available_parallelism()
             .map(|n| n.get().clamp(1, 4))
@@ -284,6 +285,7 @@ fn cmd_run(rest: &[String], state_dir: &Path) -> Result<(), String> {
             let _ = tokio::signal::ctrl_c().await;
             println!("Shutting down wiremux...");
             web_handle.shutdown().await;
+            wiremux::cdp::shutdown_all_browsers();
             ctrl.lock().await.stop_tunnels().await;
             Ok(())
         });
