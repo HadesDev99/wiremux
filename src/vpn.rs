@@ -106,7 +106,14 @@ pub fn generate_proton_ed25519_keypair() -> Result<(String, String), String> {
     Ok((encode_base64(&ed_pub), encode_base64(&x_priv)))
 }
 
-/// Normalize ISO-3166 alpha-2 country codes (`UK -> GB`), defaulting to Muse-supported countries.
+/// Returns true when the requested list selects every eligible provider country (`ALL` or `*`).
+pub fn is_all_countries(countries: &[String]) -> bool {
+    countries
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case("ALL") || c == "*")
+}
+
+/// Normalize ISO-3166 alpha-2 country codes (`UK -> GB`), supporting `ALL`/`*` global spread.
 pub fn normalize_countries(countries: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for raw in countries {
@@ -116,6 +123,9 @@ pub fn normalize_countries(countries: &[String]) -> Vec<String> {
                 continue;
             }
             let up = trimmed.to_ascii_uppercase();
+            if up == "ALL" || up == "*" || up == "ANY" {
+                return vec!["ALL".to_string()];
+            }
             let code = if up == "UK" { "GB".to_string() } else { up };
             if code.len() == 2
                 && code.bytes().all(|b| b.is_ascii_uppercase())
@@ -267,6 +277,7 @@ pub fn plan_surfshark_endpoints(
         return Ok(Vec::new());
     }
     let target_cc = normalize_countries(countries);
+    let allow_all = is_all_countries(&target_cc);
     let order: HashMap<&str, usize> = target_cc
         .iter()
         .enumerate()
@@ -277,25 +288,46 @@ pub fn plan_surfshark_endpoints(
         .iter()
         .filter(|c| {
             let cc = c.country_code.to_ascii_uppercase();
-            order.contains_key(cc.as_str())
-                && !c.pub_key.trim().is_empty()
-                && !c.connection_name.trim().is_empty()
+            let cc_ok = if allow_all {
+                !cc.is_empty()
+            } else {
+                order.contains_key(cc.as_str())
+            };
+            cc_ok && !c.pub_key.trim().is_empty() && !c.connection_name.trim().is_empty()
         })
         .collect();
     if filtered.is_empty() {
-        return Err(format!(
-            "No Surfshark servers found for countries: {}",
-            target_cc.join(", ")
-        ));
+        return Err(if allow_all {
+            "No Surfshark servers found for the selected countries".to_string()
+        } else {
+            format!(
+                "No Surfshark servers found for countries: {}",
+                target_cc.join(", ")
+            )
+        });
     }
 
-    filtered.sort_by(|a, b| {
-        let oa = order[a.country_code.to_ascii_uppercase().as_str()];
-        let ob = order[b.country_code.to_ascii_uppercase().as_str()];
-        oa.cmp(&ob)
-            .then_with(|| a.load.unwrap_or(50).cmp(&b.load.unwrap_or(50)))
-            .then_with(|| a.connection_name.cmp(&b.connection_name))
-    });
+    if allow_all {
+        filtered.sort_by(|a, b| {
+            a.load
+                .unwrap_or(50)
+                .cmp(&b.load.unwrap_or(50))
+                .then_with(|| {
+                    a.country_code
+                        .to_ascii_uppercase()
+                        .cmp(&b.country_code.to_ascii_uppercase())
+                })
+                .then_with(|| a.connection_name.cmp(&b.connection_name))
+        });
+    } else {
+        filtered.sort_by(|a, b| {
+            let oa = order[a.country_code.to_ascii_uppercase().as_str()];
+            let ob = order[b.country_code.to_ascii_uppercase().as_str()];
+            oa.cmp(&ob)
+                .then_with(|| a.load.unwrap_or(50).cmp(&b.load.unwrap_or(50)))
+                .then_with(|| a.connection_name.cmp(&b.connection_name))
+        });
+    }
 
     let excluded_hosts: HashSet<String> = exclude_endpoints
         .iter()
@@ -524,6 +556,7 @@ pub fn select_proton_servers(
         return Ok(Vec::new());
     }
     let target_cc = normalize_countries(countries);
+    let allow_all = is_all_countries(&target_cc);
     let order: HashSet<&str> = target_cc.iter().map(String::as_str).collect();
     let excluded_hosts: HashSet<String> = exclude_endpoints
         .iter()
@@ -541,7 +574,7 @@ pub fn select_proton_servers(
             continue;
         }
         let cc = log_srv.exit_country.to_ascii_uppercase();
-        if !order.contains(cc.as_str()) {
+        if cc.is_empty() || (!allow_all && !order.contains(cc.as_str())) {
             continue;
         }
         let Some(srv) = log_srv.servers.iter().find(|s| {
@@ -581,11 +614,27 @@ pub fn select_proton_servers(
         });
     }
 
+    let cc_order: Vec<String> = if allow_all {
+        let mut keys: Vec<(f64, i64, String)> = by_cc
+            .iter()
+            .filter_map(|(cc, pool)| pool.first().map(|p| (p.score, p.load, cc.clone())))
+            .collect();
+        keys.sort_by(|a, b| {
+            a.0.partial_cmp(&b.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        });
+        keys.into_iter().map(|(_, _, cc)| cc).collect()
+    } else {
+        target_cc.clone()
+    };
+
     let mut chosen = Vec::new();
     let mut seen_ips = excluded_hosts;
     while chosen.len() < count {
         let mut progressed = false;
-        for cc in &target_cc {
+        for cc in &cc_order {
             if chosen.len() >= count {
                 break;
             }
@@ -4624,5 +4673,151 @@ mod tests {
         assert!(sanitize_conf_filename(&fn2).is_ok());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_worldwide_countries_and_all_spread() {
+        assert_eq!(normalize_countries(&["all".to_string()]), vec!["ALL"]);
+        assert_eq!(normalize_countries(&["*".to_string()]), vec!["ALL"]);
+        assert_eq!(
+            normalize_countries(&["vn, kr, uk, tw".to_string()]),
+            vec!["VN", "KR", "GB", "TW"]
+        );
+
+        let ss_clusters = vec![
+            SurfsharkCluster {
+                country_code: "VN".to_string(),
+                connection_name: "vn-hcm.prod.surfshark.com".to_string(),
+                location: "Ho Chi Minh City".to_string(),
+                pub_key: make_key(1),
+                load: Some(25),
+            },
+            SurfsharkCluster {
+                country_code: "BR".to_string(),
+                connection_name: "br-sao.prod.surfshark.com".to_string(),
+                location: "Sao Paulo".to_string(),
+                pub_key: make_key(2),
+                load: Some(15),
+            },
+            SurfsharkCluster {
+                country_code: "CH".to_string(),
+                connection_name: "ch-zur.prod.surfshark.com".to_string(),
+                location: "Zurich".to_string(),
+                pub_key: make_key(3),
+                load: Some(20),
+            },
+            SurfsharkCluster {
+                country_code: "ZA".to_string(),
+                connection_name: "za-jnb.prod.surfshark.com".to_string(),
+                location: "Johannesburg".to_string(),
+                pub_key: make_key(4),
+                load: Some(30),
+            },
+        ];
+        let mut excl = HashSet::new();
+        excl.insert("za-jnb.prod.surfshark.com:51820".to_string());
+        let ss_plan =
+            plan_surfshark_endpoints(&ss_clusters, 4, &["ALL".to_string()], &excl, None).unwrap();
+        let ss_ccs: HashSet<&str> = ss_plan.iter().map(|p| p.country_code.as_str()).collect();
+        assert_eq!(ss_ccs.len(), 3);
+        assert!(ss_ccs.contains("BR") && ss_ccs.contains("CH") && ss_ccs.contains("VN"));
+        assert!(!ss_ccs.contains("ZA"));
+
+        let pt_logicals = vec![
+            ProtonLogical {
+                name: "CH#1".to_string(),
+                exit_country: "CH".to_string(),
+                city: "Zurich".to_string(),
+                tier: 2,
+                features: 0,
+                status: 1,
+                score: Some(1.2),
+                load: Some(20),
+                servers: vec![ProtonLogicalServer {
+                    entry_ip: "198.51.100.10".to_string(),
+                    x25519_public_key: make_key(10),
+                    label: "0".to_string(),
+                    status: Some(1),
+                }],
+            },
+            ProtonLogical {
+                name: "VN#1".to_string(),
+                exit_country: "VN".to_string(),
+                city: "Ho Chi Minh".to_string(),
+                tier: 0,
+                features: 0,
+                status: 1,
+                score: Some(1.5),
+                load: Some(30),
+                servers: vec![ProtonLogicalServer {
+                    entry_ip: "198.51.100.11".to_string(),
+                    x25519_public_key: make_key(11),
+                    label: "1".to_string(),
+                    status: Some(1),
+                }],
+            },
+            ProtonLogical {
+                name: "BR#1".to_string(),
+                exit_country: "BR".to_string(),
+                city: "Sao Paulo".to_string(),
+                tier: 2,
+                features: 0,
+                status: 1,
+                score: Some(1.8),
+                load: Some(25),
+                servers: vec![ProtonLogicalServer {
+                    entry_ip: "198.51.100.12".to_string(),
+                    x25519_public_key: make_key(12),
+                    label: "2".to_string(),
+                    status: Some(1),
+                }],
+            },
+            // SecureCore must be skipped even under ALL.
+            ProtonLogical {
+                name: "IS-CH#1".to_string(),
+                exit_country: "IS".to_string(),
+                city: "Reykjavik".to_string(),
+                tier: 2,
+                features: 1,
+                status: 1,
+                score: Some(0.5),
+                load: Some(5),
+                servers: vec![ProtonLogicalServer {
+                    entry_ip: "198.51.100.13".to_string(),
+                    x25519_public_key: make_key(13),
+                    label: "3".to_string(),
+                    status: Some(1),
+                }],
+            },
+            // Over-tier must be skipped when max_tier == 1.
+            ProtonLogical {
+                name: "KR#9".to_string(),
+                exit_country: "KR".to_string(),
+                city: "Seoul".to_string(),
+                tier: 2,
+                features: 0,
+                status: 1,
+                score: Some(0.8),
+                load: Some(10),
+                servers: vec![ProtonLogicalServer {
+                    entry_ip: "198.51.100.14".to_string(),
+                    x25519_public_key: make_key(14),
+                    label: "4".to_string(),
+                    status: Some(1),
+                }],
+            },
+        ];
+        let pt_all =
+            select_proton_servers(&pt_logicals, 2, 5, &["ALL".to_string()], &HashSet::new())
+                .unwrap();
+        let pt_ccs: HashSet<&str> = pt_all.iter().map(|p| p.country_code.as_str()).collect();
+        assert!(pt_ccs.contains("CH") && pt_ccs.contains("VN") && pt_ccs.contains("BR"));
+        assert!(!pt_ccs.contains("IS"));
+
+        let pt_free =
+            select_proton_servers(&pt_logicals, 0, 5, &["ALL".to_string()], &HashSet::new())
+                .unwrap();
+        assert_eq!(pt_free.len(), 1);
+        assert_eq!(pt_free[0].country_code, "VN");
     }
 }

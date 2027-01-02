@@ -2,6 +2,12 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.1.1] (2027-01-02)
+
+### Added
+
+* **Worldwide VPN country selection (100+ countries)**: Adds `Global (All)` auto-spread (`"ALL"`) across every eligible Surfshark and Proton VPN country (prioritizing lowest load and score, including Proton Free tier regions), region presets for Asia, Europe, Americas, and Popular, 24 curated worldwide country chips (`US, CA, MX, BR, GB, DE, NL, FR, CH, SE, NO, PL, ES, IT, JP, SG, KR, HK, TW, VN, TH, IN, AU, AE`), and a free-form ISO-3166 alpha-2 code input so users can pick any country offered by their provider.
+
 ## [2.1.0] (2026-12-31)
 
 ### Added

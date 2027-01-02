@@ -427,17 +427,20 @@
   }
   .provider-card strong { display: block; font-size: 13px; margin-bottom: 2px; }
   .provider-card span { font-size: 11px; color: var(--muted); font-weight: 500; }
-  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
   .cc-chip {
-    padding: 4px 10px;
-    border-radius: 7px;
-    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
     font-family: var(--mono);
     border: 1px solid var(--border);
     background: var(--panel-2);
     color: var(--muted);
   }
   .cc-chip.active { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .cc-global-note { font-size: 12px; color: var(--accent); margin-bottom: 6px; font-weight: 600; }
+  .cc-custom-row { display: flex; gap: 6px; margin-top: 6px; }
+  .cc-custom-row input { flex: 1; padding: 5px 9px; font-size: 12px; font-family: var(--mono); }
   .check-line { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
   .check-line input[type="checkbox"] { width: auto; }
   .spinner {
@@ -921,15 +924,22 @@
     <div id="vpn-dlg-safety-warn" class="warn-box hidden" style="margin-bottom:10px;"></div>
 
     <div class="field">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
         <label style="margin:0;" data-i18n="vpn_lbl_countries">Countries</label>
-        <div class="actions" style="gap:4px;">
-          <button type="button" class="small" data-cc-preset="all" data-i18n="vpn_cc_all">All</button>
+        <div class="actions" style="gap:4px;flex-wrap:wrap;">
+          <button type="button" class="small" data-cc-preset="global" data-i18n="vpn_cc_global">Global (All)</button>
           <button type="button" class="small" data-cc-preset="asia" data-i18n="vpn_cc_asia">Asia</button>
-          <button type="button" class="small" data-cc-preset="west" data-i18n="vpn_cc_west">West</button>
+          <button type="button" class="small" data-cc-preset="eu" data-i18n="vpn_cc_eu">Europe</button>
+          <button type="button" class="small" data-cc-preset="amer" data-i18n="vpn_cc_amer">Americas</button>
+          <button type="button" class="small" data-cc-preset="popular" data-i18n="vpn_cc_popular">Popular</button>
         </div>
       </div>
+      <div id="vpn-dlg-cc-global-note" class="cc-global-note hidden" data-i18n="vpn_cc_global_hint">Auto-spreads across all 100+ available provider countries (lowest load first). Click any country chip to filter.</div>
       <div id="vpn-dlg-countries" class="chip-row"></div>
+      <div class="cc-custom-row">
+        <input id="vpn-dlg-cc-custom" type="text" placeholder="Add any ISO codes (e.g. FI, CZ, ID, MY, ZA)..." autocomplete="off" spellcheck="false">
+        <button id="btn-vpn-dlg-cc-add" type="button" class="small" data-i18n="vpn_cc_add">Add</button>
+      </div>
     </div>
 
     <div class="field">
@@ -1179,9 +1189,14 @@
       vpn_count_zero_hint: "Set to 0 to save the account login without creating configs yet.",
       vpn_safety_warn: "Total configs ({total}) exceeds recommended safe limit ({limit}) for this account.",
       vpn_lbl_countries: "Countries",
-      vpn_cc_all: "All",
+      vpn_cc_global: "Global (All)",
       vpn_cc_asia: "Asia",
-      vpn_cc_west: "West",
+      vpn_cc_eu: "Europe",
+      vpn_cc_amer: "Americas",
+      vpn_cc_popular: "Popular",
+      vpn_cc_global_hint: "Auto-spreads across all 100+ available provider countries (lowest load first). Click any chip or type ISO codes to filter.",
+      vpn_cc_custom_ph: "Add any ISO codes (e.g. FI, CZ, ID, MY, ZA)...",
+      vpn_cc_add: "Add",
       vpn_ka_auto: "Auto (0s Surfshark, 25s Proton)",
       vpn_cancel: "Cancel",
       vpn_close: "Close",
@@ -1347,9 +1362,14 @@
       vpn_count_zero_hint: "Để 0 nếu chỉ muốn lưu phiên đăng nhập mà chưa tạo tệp .conf.",
       vpn_safety_warn: "Tổng số cấu hình ({total}) vượt mức an toàn khuyên dùng ({limit}) của tài khoản này.",
       vpn_lbl_countries: "Quốc gia",
-      vpn_cc_all: "Tất cả",
+      vpn_cc_global: "Mọi nước",
       vpn_cc_asia: "Châu Á",
-      vpn_cc_west: "Âu Mỹ",
+      vpn_cc_eu: "Châu Âu",
+      vpn_cc_amer: "Châu Mỹ",
+      vpn_cc_popular: "Phổ biến",
+      vpn_cc_global_hint: "Tự trải đều khắp 100+ quốc gia hãng có (ưu tiên tải thấp). Bấm chip hoặc nhập mã ISO để lọc riêng.",
+      vpn_cc_custom_ph: "Nhập thêm mã nước ISO (vd: FI, CZ, ID, MY, ZA)...",
+      vpn_cc_add: "Thêm",
       vpn_ka_auto: "Tự động (0s Surfshark, 25s Proton)",
       vpn_cancel: "Hủy",
       vpn_close: "Đóng",
@@ -1399,13 +1419,15 @@
   let vpnSyncingId = null;
   let vpnSyncingBulk = false;
 
-  const VPN_COUNTRIES = ["US", "CA", "GB", "AU", "JP", "SG", "DE", "NL", "FR"];
-  const VPN_ASIA = ["JP", "SG"];
-  const VPN_WEST = ["US", "CA", "GB", "AU", "DE", "NL", "FR"];
+  const VPN_COUNTRIES = ["US", "CA", "MX", "BR", "GB", "DE", "NL", "FR", "CH", "SE", "NO", "PL", "ES", "IT", "JP", "SG", "KR", "HK", "TW", "VN", "TH", "IN", "AU", "AE"];
+  const VPN_ASIA = ["JP", "SG", "KR", "HK", "TW", "VN", "TH", "IN", "AU"];
+  const VPN_EU = ["GB", "DE", "NL", "FR", "CH", "SE", "NO", "PL", "ES", "IT"];
+  const VPN_AMER = ["US", "CA", "MX", "BR"];
+  const VPN_POPULAR = ["US", "CA", "GB", "AU", "JP", "SG", "DE", "NL", "FR"];
   let dlgMode = "connect";
   let dlgAccount = null;
   let dlgProvider = "surfshark";
-  let dlgCountries = ["US", "CA", "GB", "AU", "JP", "SG"];
+  let dlgCountries = ["ALL"];
   let dlgSessionId = null;
   let dlgPollTimer = null;
   let dlgBusy = false;
@@ -1430,6 +1452,7 @@
     }
     $("filter-input").placeholder = tr("search_ph");
     $("vpn-search").placeholder = tr("vpn_search_ph");
+    $("vpn-dlg-cc-custom").placeholder = tr("vpn_cc_custom_ph");
     $("btn-lang").textContent = lang === "en" ? "VI" : "EN";
     $("btn-start").textContent = tr("start");
     $("btn-stop").textContent = tr("stop");
@@ -2187,9 +2210,48 @@
     }
   }
 
+  function addCustomCountryCodes(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return false;
+    const tokens = text.split(/[\s,;]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+    if (!tokens.length) return false;
+    if (tokens.includes("ALL") || tokens.includes("*") || tokens.includes("ANY")) {
+      dlgCountries = ["ALL"];
+      $("vpn-dlg-cc-custom").value = "";
+      renderDlgCountries();
+      return true;
+    }
+    const valid = [];
+    for (const t of tokens) {
+      const cc = t === "UK" ? "GB" : t;
+      if (/^[A-Z]{2}$/.test(cc) && !valid.includes(cc)) valid.push(cc);
+    }
+    if (!valid.length) return false;
+    if (dlgCountries.includes("ALL")) {
+      dlgCountries = valid;
+    } else {
+      for (const cc of valid) {
+        if (!dlgCountries.includes(cc)) dlgCountries.push(cc);
+      }
+    }
+    $("vpn-dlg-cc-custom").value = "";
+    renderDlgCountries();
+    return true;
+  }
+
   function renderDlgCountries() {
-    $("vpn-dlg-countries").innerHTML = VPN_COUNTRIES.map((cc) => {
-      const active = dlgCountries.includes(cc) ? " active" : "";
+    const isGlobal = dlgCountries.includes("ALL");
+    const gBtn = $("vpn-dlg").querySelector('button[data-cc-preset="global"]');
+    if (gBtn) gBtn.classList.toggle("primary", isGlobal);
+    $("vpn-dlg-cc-global-note").classList.toggle("hidden", !isGlobal);
+    const displayCodes = VPN_COUNTRIES.slice();
+    if (!isGlobal) {
+      for (const cc of dlgCountries) {
+        if (cc !== "ALL" && !displayCodes.includes(cc)) displayCodes.push(cc);
+      }
+    }
+    $("vpn-dlg-countries").innerHTML = displayCodes.map((cc) => {
+      const active = !isGlobal && dlgCountries.includes(cc) ? " active" : "";
       return `<button type="button" class="cc-chip${active}" data-cc="${cc}">${cc}</button>`;
     }).join("");
   }
@@ -2249,7 +2311,8 @@
     dlgProvider = account ? account.provider : "surfshark";
     dlgCountries = Array.isArray(initCountries) && initCountries.length
       ? initCountries.slice()
-      : ["US", "CA", "GB", "AU", "JP", "SG"];
+      : ["ALL"];
+    $("vpn-dlg-cc-custom").value = "";
 
     const isGen = mode === "generate" && !!account;
     $("vpn-dlg-title").textContent = isGen
@@ -2381,8 +2444,10 @@
     const ccBtn = ev.target.closest("button[data-cc]");
     if (ccBtn && !dlgSessionId) {
       const cc = ccBtn.dataset.cc;
-      if (dlgCountries.includes(cc)) {
-        if (dlgCountries.length > 1) dlgCountries = dlgCountries.filter((x) => x !== cc);
+      if (dlgCountries.includes("ALL")) {
+        dlgCountries = [cc];
+      } else if (dlgCountries.includes(cc)) {
+        dlgCountries = dlgCountries.length > 1 ? dlgCountries.filter((x) => x !== cc) : ["ALL"];
       } else {
         dlgCountries.push(cc);
       }
@@ -2392,8 +2457,22 @@
     const cpBtn = ev.target.closest("button[data-cc-preset]");
     if (cpBtn && !dlgSessionId) {
       const p = cpBtn.dataset.ccPreset;
-      dlgCountries = p === "asia" ? VPN_ASIA.slice() : (p === "west" ? VPN_WEST.slice() : VPN_COUNTRIES.slice());
+      if (p === "global") dlgCountries = ["ALL"];
+      else if (p === "asia") dlgCountries = VPN_ASIA.slice();
+      else if (p === "eu") dlgCountries = VPN_EU.slice();
+      else if (p === "amer") dlgCountries = VPN_AMER.slice();
+      else dlgCountries = VPN_POPULAR.slice();
       renderDlgCountries();
+    }
+  });
+
+  $("btn-vpn-dlg-cc-add").addEventListener("click", () => {
+    if (!dlgSessionId) addCustomCountryCodes($("vpn-dlg-cc-custom").value);
+  });
+  $("vpn-dlg-cc-custom").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      if (!dlgSessionId) addCustomCountryCodes($("vpn-dlg-cc-custom").value);
     }
   });
 
@@ -2410,6 +2489,7 @@
 
   $("btn-vpn-dlg-submit").addEventListener("click", async () => {
     if (dlgBusy || dlgSessionId) return;
+    addCustomCountryCodes($("vpn-dlg-cc-custom").value);
     const prov = dlgAccount ? dlgAccount.provider : dlgProvider;
     const kaRaw = $("vpn-dlg-ka").value;
     const ka = kaRaw === "" ? null : Number(kaRaw);
