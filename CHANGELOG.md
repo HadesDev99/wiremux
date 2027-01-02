@@ -2,6 +2,12 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.1.2] (2027-01-02)
+
+### Added
+
+* **Live per-account country sync (`available_countries`)**: Fetches and persists each account's actual eligible countries on login, Sync, and config generation (exact provider and exact Proton Free/Plus tier), dynamically filters country chips and region presets in the `+ Gen` modal, adds an expandable full country list for accounts with 24+ countries, and validates custom ISO codes against that account's available list.
+
 ## [2.1.1] (2027-01-02)
 
 ### Added

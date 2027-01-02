@@ -106,6 +106,32 @@ pub fn generate_proton_ed25519_keypair() -> Result<(String, String), String> {
     Ok((encode_base64(&ed_pub), encode_base64(&x_priv)))
 }
 
+fn normalize_available_countries(raw: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut set = std::collections::BTreeSet::new();
+    for item in raw {
+        let up = item.trim().to_ascii_uppercase();
+        let cc = if up == "UK" { "GB".to_string() } else { up };
+        if cc.len() == 2 && cc.bytes().all(|b| b.is_ascii_uppercase()) {
+            set.insert(cc);
+        }
+    }
+    set.into_iter().collect()
+}
+
+fn extract_available_countries(login_info: &Value) -> Vec<String> {
+    let Some(arr) = login_info
+        .get("availableCountries")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    normalize_available_countries(
+        arr.iter()
+            .filter_map(Value::as_str)
+            .map(ToString::to_string),
+    )
+}
+
 /// Returns true when the requested list selects every eligible provider country (`ALL` or `*`).
 pub fn is_all_countries(countries: &[String]) -> bool {
     countries
@@ -1049,12 +1075,31 @@ pub const SURFSHARK_CHECK_LOGIN_JS: &str = r#"(async () => {
         }
       } catch {}
     }
+    let availableCountries = [];
+    try {
+      const sig = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined;
+      const cr = await fetch('https://api.surfshark.com/v4/server/clusters/generic', { credentials: 'omit', signal: sig });
+      if (cr.ok) {
+        const cdata = await cr.json();
+        if (Array.isArray(cdata)) {
+          const set = new Set();
+          for (const c of cdata) {
+            if (c && c.pubKey && c.connectionName && c.countryCode) {
+              const cc = String(c.countryCode).trim().toUpperCase();
+              if (/^[A-Z]{2}$/.test(cc)) set.add(cc);
+            }
+          }
+          availableCountries = Array.from(set).sort();
+        }
+      }
+    } catch {}
     return {
       loggedIn: true,
       count: list.length,
       email,
       subscription,
       me,
+      availableCountries,
     };
   } catch (e) {
     return { loggedIn: false, error: String(e) };
@@ -1353,13 +1398,33 @@ pub fn build_proton_check_js(uid: &str, app_version: &str) -> String {
     }}
     const rawMaxConnect = Number(vpn.MaxConnect || 1);
     const maxConnect = vpn.BrowserExtension && rawMaxConnect > 1 ? rawMaxConnect - 1 : rawMaxConnect;
+    const maxTier = Number(vpn.MaxTier || 0);
+    let availableCountries = [];
+    try {{
+      const sig = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined;
+      const lr = await fetch('/api/vpn/v1/logicals', {{ credentials: 'include', headers: hdrs, signal: sig }});
+      if (lr.ok) {{
+        const ldata = await lr.json();
+        const raw = Array.isArray(ldata && ldata.LogicalServers) ? ldata.LogicalServers : [];
+        const set = new Set();
+        for (const s of raw) {{
+          if (!s || Number(s.Status) !== 1 || Number(s.Tier || 0) > maxTier) continue;
+          if ((Number(s.Features || 0) & 3) !== 0) continue;
+          const srvs = Array.isArray(s.Servers) ? s.Servers : [];
+          if (!srvs.some(x => x && Number(x.Status ?? 1) === 1 && x.EntryIP && x.X25519PublicKey)) continue;
+          const cc = String(s.ExitCountry || '').trim().toUpperCase();
+          if (/^[A-Z]{{2}}$/.test(cc)) set.add(cc);
+        }}
+        availableCountries = Array.from(set).sort();
+      }}
+    }} catch {{}}
     return {{
       loggedIn: true,
       uid,
       appVersion: appVer,
       apiOrigin: location.origin,
       maxConnect,
-      maxTier: Number(vpn.MaxTier || 0),
+      maxTier,
       planTitle: String(vpn.PlanTitle || vpn.PlanName || subPlanTitle || ''),
       username: email || String(vpn.Name || ''),
       certsCount,
@@ -1367,6 +1432,7 @@ pub fn build_proton_check_js(uid: &str, app_version: &str) -> String {
       subscriptionRenew: subRenew,
       subscriptionDelinquent: delinquent,
       subscriptionGraceEnd: subGraceEnd,
+      availableCountries,
     }};
   }} catch (e) {{
     return {{ loggedIn: false, error: String(e) }};
@@ -1550,6 +1616,8 @@ pub struct VpnAccount {
     #[serde(default)]
     pub api_origin: String,
     #[serde(default)]
+    pub available_countries: Vec<String>,
+    #[serde(default)]
     pub proxy: Option<UpstreamProxy>,
     #[serde(default)]
     pub proxy_error: bool,
@@ -1586,6 +1654,7 @@ pub struct VpnAccountPublic {
     pub max_tier: i64,
     pub max_keys: usize,
     pub remote_keys_count: usize,
+    pub available_countries: Vec<String>,
     pub conf_count: usize,
     pub healthy_conf_count: usize,
     pub has_profile: bool,
@@ -2210,6 +2279,7 @@ impl VpnManager {
                     max_tier: a.max_tier,
                     max_keys: a.max_keys,
                     remote_keys_count: a.remote_keys_count,
+                    available_countries: a.available_countries,
                     conf_count,
                     healthy_conf_count,
                     has_profile,
@@ -2248,6 +2318,7 @@ impl VpnManager {
         if !SUPPORTED_VPN_PROVIDERS.contains(&prov.as_str()) {
             return Err(format!("Unsupported VPN provider: {provider}"));
         }
+        let avail_countries = extract_available_countries(login_info);
         let now = now_epoch();
 
         let (
@@ -2362,6 +2433,9 @@ impl VpnManager {
             }
             acc.max_keys = max_keys;
             acc.remote_keys_count = remote_keys;
+            if !avail_countries.is_empty() {
+                acc.available_countries = avail_countries;
+            }
             if prov == "proton" {
                 if !uid.is_empty() {
                     acc.x_pm_uid = uid.to_string();
@@ -2415,6 +2489,7 @@ impl VpnManager {
                 max_tier,
                 max_keys,
                 remote_keys_count: remote_keys,
+                available_countries: avail_countries,
                 x_pm_uid: if prov == "proton" {
                     uid.to_string()
                 } else {
@@ -2454,6 +2529,22 @@ impl VpnManager {
         };
         self.persist_accounts(&g.accounts)?;
         Ok(saved)
+    }
+
+    fn update_account_countries(&self, vid: &str, raw_countries: Vec<String>) {
+        let norm = normalize_available_countries(raw_countries);
+        if norm.is_empty() {
+            return;
+        }
+        if let Ok(mut g) = self.store.lock() {
+            if let Some(acc) = g.accounts.iter_mut().find(|a| a.id == vid) {
+                if acc.available_countries != norm {
+                    acc.available_countries = norm;
+                    acc.updated_at = now_epoch();
+                    let _ = self.persist_accounts(&g.accounts);
+                }
+            }
+        }
     }
 
     fn update_account_status(
@@ -2998,7 +3089,7 @@ impl VpnManager {
                 if let Some(ref mut pcdp) = page_cdp {
                     if provider == "surfshark" {
                         if let Ok(check) = pcdp
-                            .eval_js(SURFSHARK_CHECK_LOGIN_JS, Duration::from_secs(15))
+                            .eval_js(SURFSHARK_CHECK_LOGIN_JS, Duration::from_secs(25))
                             .await
                         {
                             if check.get("loggedIn").and_then(Value::as_bool) == Some(true) {
@@ -3013,7 +3104,7 @@ impl VpnManager {
                             }
                         }
                         let js = build_proton_check_js(&captured_uid, &captured_appver);
-                        if let Ok(check) = pcdp.eval_js(&js, Duration::from_secs(15)).await {
+                        if let Ok(check) = pcdp.eval_js(&js, Duration::from_secs(25)).await {
                             if check.get("loggedIn").and_then(Value::as_bool) == Some(true) {
                                 if let Some(u) = check.get("uid").and_then(Value::as_str) {
                                     captured_uid = u.to_string();
@@ -3223,6 +3314,16 @@ impl VpnManager {
                     serde_json::from_value(v)
                         .map_err(|e| format!("Invalid Surfshark cluster list: {e}"))
                 })?;
+            self.update_account_countries(
+                &acc.id,
+                clusters
+                    .iter()
+                    .filter(|c| {
+                        !c.pub_key.trim().is_empty() && !c.connection_name.trim().is_empty()
+                    })
+                    .map(|c| c.country_code.clone())
+                    .collect(),
+            );
 
             let mut planned =
                 plan_surfshark_endpoints(&clusters, n, countries, &existing_endpoints, None)?;
@@ -3426,6 +3527,23 @@ impl VpnManager {
                     serde_json::from_value(v)
                         .map_err(|e| format!("Invalid Proton server list: {e}"))
                 })?;
+            self.update_account_countries(
+                &acc.id,
+                logicals
+                    .iter()
+                    .filter(|s| {
+                        s.status == 1
+                            && s.tier <= acc.max_tier
+                            && (s.features & 3) == 0
+                            && s.servers.iter().any(|x| {
+                                x.status.unwrap_or(1) == 1
+                                    && !x.entry_ip.trim().is_empty()
+                                    && !x.x25519_public_key.trim().is_empty()
+                            })
+                    })
+                    .map(|s| s.exit_country.clone())
+                    .collect(),
+            );
             let peers =
                 select_proton_servers(&logicals, acc.max_tier, n, countries, &existing_endpoints)?;
 
@@ -3822,7 +3940,7 @@ impl VpnManager {
             if let Some(ref mut pcdp) = page_cdp {
                 if acc.provider == "surfshark" {
                     if let Ok(check) = pcdp
-                        .eval_js(SURFSHARK_CHECK_LOGIN_JS, Duration::from_secs(12))
+                        .eval_js(SURFSHARK_CHECK_LOGIN_JS, Duration::from_secs(25))
                         .await
                     {
                         if check.get("loggedIn").and_then(Value::as_bool) == Some(true) {
@@ -3841,7 +3959,7 @@ impl VpnManager {
                     }
                 } else {
                     let mut check = pcdp
-                        .eval_js(&build_proton_check_js("", ""), Duration::from_secs(12))
+                        .eval_js(&build_proton_check_js("", ""), Duration::from_secs(25))
                         .await
                         .ok();
                     if check
@@ -3861,7 +3979,7 @@ impl VpnManager {
                             check = pcdp
                                 .eval_js(
                                     &build_proton_check_js(&fb_uid, ""),
-                                    Duration::from_secs(12),
+                                    Duration::from_secs(25),
                                 )
                                 .await
                                 .ok();
@@ -4629,6 +4747,7 @@ mod tests {
                     "maxConnect": 10,
                     "maxTier": 2,
                     "certsCount": 1,
+                    "availableCountries": ["us", "uk", "JP", "invalid", "jp", "NL"],
                 }),
                 "secret-uid",
                 "web-vpn-settings@5.0.0",
@@ -4657,6 +4776,35 @@ mod tests {
         assert!(!serialized.contains("secret-uid"));
         assert!(!serialized.contains("web-vpn-settings@5.0.0"));
         assert!(pub_list[0].proxy.as_ref().unwrap().has_password);
+        assert_eq!(
+            pub_list[0].available_countries,
+            vec!["GB", "JP", "NL", "US"]
+        );
+
+        // Sync payload without availableCountries must preserve the previously cached list.
+        mgr.upsert_from_login(
+            "proton",
+            "",
+            &saved.id,
+            &serde_json::json!({
+                "username": "p@example.com",
+                "planTitle": "VPN Plus",
+                "maxConnect": 10,
+                "maxTier": 2,
+                "certsCount": 2,
+            }),
+            "",
+            "",
+            "",
+            None,
+            false,
+        )
+        .unwrap();
+        let (pub_after, _) = mgr.list_public_snapshot(&[], &HashMap::new(), &[]);
+        assert_eq!(
+            pub_after[0].available_countries,
+            vec!["GB", "JP", "NL", "US"]
+        );
 
         // Path traversal guard.
         assert!(profile_dir_for(&vpn_dir.join("profiles"), "../evil").is_err());
