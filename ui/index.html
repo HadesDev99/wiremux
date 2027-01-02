@@ -427,22 +427,114 @@
   }
   .provider-card strong { display: block; font-size: 13px; margin-bottom: 2px; }
   .provider-card span { font-size: 11px; color: var(--muted); font-weight: 500; }
-  .chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
-  .chip-row.scrollable { max-height: 112px; overflow-y: auto; padding-right: 4px; }
-  .cc-sub-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
-  .cc-chip {
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-family: var(--mono);
+  .cc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .cc-auto-strip {
+    padding: 9px 11px;
+    border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--panel-2);
+    font-size: 12px;
     color: var(--muted);
+    line-height: 1.4;
   }
-  .cc-chip.active { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
-  .cc-global-note { font-size: 12px; color: var(--accent); margin-bottom: 6px; font-weight: 600; }
-  .cc-custom-row { display: flex; gap: 6px; margin-top: 6px; }
-  .cc-custom-row input { flex: 1; padding: 5px 9px; font-size: 12px; font-family: var(--mono); }
+  .cc-picker {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--panel-2);
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .cc-selected { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .cc-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(37,99,235,.12);
+    border: 1px solid rgba(37,99,235,.32);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .cc-tag:hover:not(:disabled) { border-color: var(--accent-2); background: rgba(37,99,235,.18); }
+  .cc-tag-code { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--accent); }
+  .cc-tag-x { font-size: 13px; line-height: 1; color: var(--muted); }
+  input.cc-search {
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-family: var(--sans);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+  }
+  input.cc-search:focus { outline: none; border-color: var(--accent-2); }
+  .cc-region-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .cc-regions { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cc-rtab {
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .cc-rtab:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: var(--btn-hover); }
+  .cc-rtab.active, .cc-rtab.active:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .cc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    max-height: 174px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  @media (max-width: 480px) { .cc-grid { grid-template-columns: 1fr; } }
+  .cc-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    text-align: left;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .12s, background .12s;
+  }
+  .cc-item:hover:not(:disabled) { border-color: var(--border-strong); background: var(--btn-hover); }
+  .cc-item.active { border-color: var(--accent-2); background: rgba(37,99,235,.10); }
+  .cc-item.active:hover:not(:disabled) { border-color: var(--accent-2); background: rgba(37,99,235,.16); }
+  .cc-code {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    flex-shrink: 0;
+    min-width: 28px;
+    text-align: center;
+  }
+  .cc-item.active .cc-code { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .cc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cc-check { font-size: 12px; font-weight: 700; color: var(--accent-2); flex-shrink: 0; }
+  .cc-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  .cc-empty { grid-column: 1 / -1; text-align: center; padding: 14px 8px; font-size: 12px; color: var(--muted); }
+  .cc-add-row { grid-column: 1 / -1; border-style: dashed; }
   .check-line { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
   .check-line input[type="checkbox"] { width: auto; }
   .spinner {
@@ -926,25 +1018,28 @@
     <div id="vpn-dlg-safety-warn" class="warn-box hidden" style="margin-bottom:10px;"></div>
 
     <div class="field">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+      <div class="cc-head">
         <label style="margin:0;" data-i18n="vpn_lbl_countries">Countries</label>
-        <div class="actions" style="gap:4px;flex-wrap:wrap;">
-          <button type="button" class="small" data-cc-preset="global" data-i18n="vpn_cc_global">Global (All)</button>
-          <button type="button" class="small" data-cc-preset="asia" data-i18n="vpn_cc_asia">Asia</button>
-          <button type="button" class="small" data-cc-preset="eu" data-i18n="vpn_cc_eu">Europe</button>
-          <button type="button" class="small" data-cc-preset="amer" data-i18n="vpn_cc_amer">Americas</button>
-          <button type="button" class="small" data-cc-preset="popular" data-i18n="vpn_cc_popular">Popular</button>
+        <div id="vpn-dlg-cc-mode" class="seg" role="tablist">
+          <button type="button" data-cc-mode="global" class="active" data-i18n="vpn_cc_mode_global">Global Auto</button>
+          <button type="button" data-cc-mode="specific" data-i18n="vpn_cc_mode_specific">Select Countries</button>
         </div>
       </div>
-      <div id="vpn-dlg-cc-global-note" class="cc-global-note hidden" data-i18n="vpn_cc_global_hint">Auto-spreads across all 100+ available provider countries (lowest load first). Click any country chip to filter.</div>
-      <div id="vpn-dlg-cc-meta" class="cc-sub-bar hidden">
-        <span id="vpn-dlg-cc-meta-text"></span>
-        <button id="btn-vpn-dlg-cc-expand" type="button" class="link-btn hidden" style="font-size:11px;font-family:var(--sans);"></button>
+      <div id="vpn-dlg-cc-auto" class="cc-auto-strip">
+        <span id="vpn-dlg-cc-auto-text"></span>
       </div>
-      <div id="vpn-dlg-countries" class="chip-row"></div>
-      <div class="cc-custom-row">
-        <input id="vpn-dlg-cc-custom" type="text" placeholder="Add any ISO codes (e.g. FI, CZ, ID, MY, ZA)..." autocomplete="off" spellcheck="false">
-        <button id="btn-vpn-dlg-cc-add" type="button" class="small" data-i18n="vpn_cc_add">Add</button>
+      <div id="vpn-dlg-cc-picker" class="cc-picker hidden">
+        <div id="vpn-dlg-cc-selected" class="cc-selected hidden"></div>
+        <input id="vpn-dlg-cc-search" class="cc-search" type="text" placeholder="Search country or code..." autocomplete="off" spellcheck="false">
+        <div id="vpn-dlg-cc-region-bar" class="cc-region-bar">
+          <div id="vpn-dlg-cc-regions" class="cc-regions"></div>
+          <button id="btn-vpn-dlg-cc-region-toggle" type="button" class="link-btn hidden" style="font-size:11px;font-family:var(--sans);"></button>
+        </div>
+        <div id="vpn-dlg-cc-grid" class="cc-grid"></div>
+        <div id="vpn-dlg-cc-foot" class="cc-foot">
+          <span id="vpn-dlg-cc-foot-text"></span>
+          <button id="btn-vpn-dlg-cc-clear" type="button" class="link-btn hidden" style="font-size:11px;font-family:var(--sans);" data-i18n="vpn_cc_clear_sel">Clear all</button>
+        </div>
       </div>
     </div>
 
@@ -1195,19 +1290,25 @@
       vpn_count_zero_hint: "Set to 0 to save the account login without creating configs yet.",
       vpn_safety_warn: "Total configs ({total}) exceeds recommended safe limit ({limit}) for this account.",
       vpn_lbl_countries: "Countries",
-      vpn_cc_global: "Global (All)",
-      vpn_cc_global_n: "Global ({n})",
-      vpn_cc_synced_info: "Synced {n} eligible countries for this account",
-      vpn_cc_show_all: "Show all {n}",
-      vpn_cc_compact: "Compact view",
-      vpn_cc_unavailable: "Not available on this account: {cc}",
-      vpn_cc_asia: "Asia",
-      vpn_cc_eu: "Europe",
-      vpn_cc_amer: "Americas",
-      vpn_cc_popular: "Popular",
-      vpn_cc_global_hint: "Auto-spreads across all 100+ available provider countries (lowest load first). Click any chip or type ISO codes to filter.",
-      vpn_cc_custom_ph: "Add any ISO codes (e.g. FI, CZ, ID, MY, ZA)...",
-      vpn_cc_add: "Add",
+      vpn_cc_mode_global: "Global Auto",
+      vpn_cc_mode_specific: "Select Countries",
+      vpn_cc_mode_specific_n: "Select ({n})",
+      vpn_cc_auto_all: "Automatically picks lowest-load servers across all provider countries.",
+      vpn_cc_auto_synced: "Automatically spreads across all {n} countries available on this account.",
+      vpn_cc_search_ph: "Search country or code (e.g. Vietnam, Japan, US)...",
+      vpn_cc_reg_all: "All",
+      vpn_cc_reg_asia: "Asia",
+      vpn_cc_reg_eu: "Europe",
+      vpn_cc_reg_amer: "Americas",
+      vpn_cc_reg_other: "Other",
+      vpn_cc_select_reg: "Select all ({n})",
+      vpn_cc_clear_reg: "Deselect region",
+      vpn_cc_clear_sel: "Clear all",
+      vpn_cc_synced_foot: "{n} countries available on this account",
+      vpn_cc_empty_hint: "Pick one or more countries (leave empty for Global Auto)",
+      vpn_cc_no_match: "No matching countries found.",
+      vpn_cc_no_match_synced: "No matching countries available on this account.",
+      vpn_cc_add_code: "+ Add {code}: {name}",
       vpn_ka_auto: "Auto (0s Surfshark, 25s Proton)",
       vpn_cancel: "Cancel",
       vpn_close: "Close",
@@ -1373,19 +1474,25 @@
       vpn_count_zero_hint: "Để 0 nếu chỉ muốn lưu phiên đăng nhập mà chưa tạo tệp .conf.",
       vpn_safety_warn: "Tổng số cấu hình ({total}) vượt mức an toàn khuyên dùng ({limit}) của tài khoản này.",
       vpn_lbl_countries: "Quốc gia",
-      vpn_cc_global: "Mọi nước",
-      vpn_cc_global_n: "Mọi nước ({n})",
-      vpn_cc_synced_info: "Đã đồng bộ {n} quốc gia thật của tài khoản này",
-      vpn_cc_show_all: "Xem đủ {n} nước",
-      vpn_cc_compact: "Thu gọn",
-      vpn_cc_unavailable: "Không có trên tài khoản này: {cc}",
-      vpn_cc_asia: "Châu Á",
-      vpn_cc_eu: "Châu Âu",
-      vpn_cc_amer: "Châu Mỹ",
-      vpn_cc_popular: "Phổ biến",
-      vpn_cc_global_hint: "Tự trải đều khắp 100+ quốc gia hãng có (ưu tiên tải thấp). Bấm chip hoặc nhập mã ISO để lọc riêng.",
-      vpn_cc_custom_ph: "Nhập thêm mã nước ISO (vd: FI, CZ, ID, MY, ZA)...",
-      vpn_cc_add: "Thêm",
+      vpn_cc_mode_global: "Toàn cầu (tự động)",
+      vpn_cc_mode_specific: "Chọn quốc gia",
+      vpn_cc_mode_specific_n: "Chọn ({n})",
+      vpn_cc_auto_all: "Tự động chọn máy chủ tải thấp trên toàn bộ quốc gia của nhà mạng.",
+      vpn_cc_auto_synced: "Tự động trải đều trên {n} quốc gia khả dụng của tài khoản này.",
+      vpn_cc_search_ph: "Tìm tên nước hoặc mã (vd: Việt Nam, Nhật, Mỹ, SG)...",
+      vpn_cc_reg_all: "Tất cả",
+      vpn_cc_reg_asia: "Châu Á",
+      vpn_cc_reg_eu: "Châu Âu",
+      vpn_cc_reg_amer: "Châu Mỹ",
+      vpn_cc_reg_other: "Khác",
+      vpn_cc_select_reg: "Chọn cả vùng ({n})",
+      vpn_cc_clear_reg: "Bỏ chọn vùng",
+      vpn_cc_clear_sel: "Xóa chọn",
+      vpn_cc_synced_foot: "Hiển thị {n} quốc gia thật của tài khoản này",
+      vpn_cc_empty_hint: "Chọn ít nhất 1 quốc gia (để trống sẽ tự động chọn toàn cầu)",
+      vpn_cc_no_match: "Không tìm thấy quốc gia phù hợp.",
+      vpn_cc_no_match_synced: "Tài khoản này không hỗ trợ quốc gia vừa tìm.",
+      vpn_cc_add_code: "+ Thêm {code}: {name}",
       vpn_ka_auto: "Tự động (0s Surfshark, 25s Proton)",
       vpn_cancel: "Hủy",
       vpn_close: "Đóng",
@@ -1435,16 +1542,84 @@
   let vpnSyncingId = null;
   let vpnSyncingBulk = false;
 
-  const VPN_COUNTRIES = ["US", "CA", "MX", "BR", "GB", "DE", "NL", "FR", "CH", "SE", "NO", "PL", "ES", "IT", "JP", "SG", "KR", "HK", "TW", "VN", "TH", "IN", "AU", "AE"];
-  const VPN_ASIA = ["JP", "SG", "KR", "HK", "TW", "VN", "TH", "IN", "AU"];
-  const VPN_EU = ["GB", "DE", "NL", "FR", "CH", "SE", "NO", "PL", "ES", "IT"];
-  const VPN_AMER = ["US", "CA", "MX", "BR"];
-  const VPN_POPULAR = ["US", "CA", "GB", "AU", "JP", "SG", "DE", "NL", "FR"];
+  const VPN_REGION_CODES = {
+    asia: "JP SG KR HK TW VN TH ID MY PH IN AU NZ AE TR IL QA SA OM BH KW JO KZ UZ GE AM AZ PK BD LK NP KH LA MO MN BT BN".split(" "),
+    eu: "GB DE NL FR CH SE NO DK FI PL ES IT PT BE AT IE CZ RO HU BG GR HR SK SI RS UA LT LV EE IS LU MT CY AL BA MD ME MK AD LI MC SM".split(" "),
+    amer: "US CA MX BR AR CL CO PE EC UY PY BO CR PA GT DO PR BS BZ HN SV NI JM TT VE".split(" "),
+    other: "ZA EG MA NG KE DZ TN GH SN MU".split(" ")
+  };
+  const VPN_CODE_REGION = {};
+  const VPN_ALL_CATALOG = [];
+  for (const [reg, list] of Object.entries(VPN_REGION_CODES)) {
+    for (const cc of list) {
+      VPN_CODE_REGION[cc] = reg;
+      VPN_ALL_CATALOG.push(cc);
+    }
+  }
+  const VPN_POPULAR_ORDER = ["US", "VN", "SG", "JP", "KR", "HK", "TW", "TH", "GB", "DE", "NL", "FR", "CA", "AU", "CH", "AE"];
+  const VPN_POPULAR_RANK = Object.fromEntries(VPN_POPULAR_ORDER.map((cc, i) => [cc, i]));
+  const VPN_NAME_OVERRIDES = {
+    vi: { US: "Mỹ (Hoa Kỳ)", GB: "Anh (UK)", AE: "UAE (Ả Rập)", DO: "CH Dominica", BA: "Bosnia" },
+    en: { US: "United States", GB: "United Kingdom", AE: "UAE", DO: "Dominican Rep.", BA: "Bosnia" }
+  };
+  const VPN_SEARCH_ALIASES = {
+    US: "my usa america hoa ky",
+    GB: "anh uk england britain",
+    AE: "dubai uae arab",
+    NL: "ha lan holland",
+    CH: "thuy si",
+    DE: "duc",
+    KR: "han korea",
+    JP: "nhat japan",
+    VN: "viet vietnam",
+    SG: "sing",
+    TW: "dai loan",
+    HK: "hong kong",
+    CZ: "sec czech",
+    RU: "nga",
+    CN: "trung quoc"
+  };
+  const displayNamesCache = {};
+  function getCountryName(cc) {
+    const code = String(cc || "").toUpperCase();
+    const ov = VPN_NAME_OVERRIDES[lang];
+    if (ov && ov[code]) return ov[code];
+    try {
+      if (!displayNamesCache[lang] && typeof Intl !== "undefined" && Intl.DisplayNames) {
+        displayNamesCache[lang] = new Intl.DisplayNames([lang], { type: "region" });
+      }
+      if (displayNamesCache[lang]) {
+        return displayNamesCache[lang].of(code) || code;
+      }
+    } catch {}
+    return code;
+  }
+  function normSearch(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim();
+  }
+  function countryMatchesQuery(cc, qNorm) {
+    if (!qNorm) return true;
+    const code = String(cc || "").toUpperCase();
+    if (normSearch(code).includes(qNorm)) return true;
+    if (normSearch(getCountryName(code)).includes(qNorm)) return true;
+    const alias = VPN_SEARCH_ALIASES[code];
+    if (alias && alias.includes(qNorm)) return true;
+    try {
+      if (!displayNamesCache.en && typeof Intl !== "undefined" && Intl.DisplayNames) {
+        displayNamesCache.en = new Intl.DisplayNames(["en"], { type: "region" });
+      }
+      const enName = displayNamesCache.en ? displayNamesCache.en.of(code) : "";
+      if (enName && normSearch(enName).includes(qNorm)) return true;
+    } catch {}
+    return false;
+  }
   let dlgMode = "connect";
   let dlgAccount = null;
   let dlgProvider = "surfshark";
-  let dlgCountries = ["ALL"];
-  let dlgExpandAllCountries = false;
+  let dlgCountryMode = "global";
+  let dlgSelectedCountries = [];
+  let dlgCountrySearch = "";
+  let dlgCountryRegion = "all";
   let dlgSessionId = null;
   let dlgPollTimer = null;
   let dlgBusy = false;
@@ -1469,7 +1644,7 @@
     }
     $("filter-input").placeholder = tr("search_ph");
     $("vpn-search").placeholder = tr("vpn_search_ph");
-    $("vpn-dlg-cc-custom").placeholder = tr("vpn_cc_custom_ph");
+    $("vpn-dlg-cc-search").placeholder = tr("vpn_cc_search_ph");
     $("btn-lang").textContent = lang === "en" ? "VI" : "EN";
     $("btn-start").textContent = tr("start");
     $("btn-stop").textContent = tr("stop");
@@ -2179,6 +2354,10 @@
     localStorage.setItem("wiremux_lang", lang);
     applyI18nStatic();
     render();
+    if (!$("vpn-dlg").classList.contains("hidden")) {
+      renderDlgCountries();
+      updateDlgSafetyAndPresets();
+    }
   });
 
   $("tab-tunnels").addEventListener("click", () => switchView("tunnels"));
@@ -2229,135 +2408,164 @@
 
   function getModalAvailableCountries() {
     if (dlgAccount && Array.isArray(dlgAccount.available_countries) && dlgAccount.available_countries.length > 0) {
-      return dlgAccount.available_countries;
+      const cleaned = Array.from(new Set(
+        dlgAccount.available_countries
+          .map((c) => String(c || "").trim().toUpperCase())
+          .filter((c) => /^[A-Z]{2}$/.test(c))
+      ));
+      return cleaned.length > 0 ? cleaned : null;
     }
     return null;
   }
 
-  function presetCodesForModal(preset, avail) {
-    if (preset === "global") return ["ALL"];
-    const base = preset === "asia"
-      ? VPN_ASIA
-      : (preset === "eu" ? VPN_EU : (preset === "amer" ? VPN_AMER : VPN_POPULAR));
-    if (!avail) return base.slice();
-    const set = new Set(avail);
-    return base.filter((cc) => set.has(cc));
+  function getSubmitDlgCountries() {
+    if (dlgCountryMode === "global" || dlgSelectedCountries.length === 0) return ["ALL"];
+    return dlgSelectedCountries.slice();
   }
 
-  function addCustomCountryCodes(raw) {
-    const text = String(raw || "").trim();
-    if (!text) return false;
-    const tokens = text.split(/[\s,;]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
-    if (!tokens.length) return false;
-    if (tokens.includes("ALL") || tokens.includes("*") || tokens.includes("ANY")) {
-      dlgCountries = ["ALL"];
-      $("vpn-dlg-cc-custom").value = "";
-      renderDlgCountries();
-      return true;
+  function getModalCountryPool(avail) {
+    if (avail) return avail.slice();
+    const pool = VPN_ALL_CATALOG.slice();
+    for (const cc of dlgSelectedCountries) {
+      if (!pool.includes(cc)) pool.push(cc);
     }
-    const avail = getModalAvailableCountries();
-    const availSet = avail ? new Set(avail) : null;
-    const valid = [];
-    const missing = [];
-    for (const t of tokens) {
-      const cc = t === "UK" ? "GB" : t;
-      if (!/^[A-Z]{2}$/.test(cc)) continue;
-      if (availSet && !availSet.has(cc)) {
-        if (!missing.includes(cc)) missing.push(cc);
-        continue;
-      }
-      if (!valid.includes(cc)) valid.push(cc);
-    }
-    if (missing.length > 0) {
-      showToast(tr("vpn_cc_unavailable", { cc: missing.join(", ") }), true);
-    }
-    if (!valid.length) return false;
-    if (dlgCountries.includes("ALL")) {
-      dlgCountries = valid;
-    } else {
-      for (const cc of valid) {
-        if (!dlgCountries.includes(cc)) dlgCountries.push(cc);
-      }
-    }
-    $("vpn-dlg-cc-custom").value = "";
-    renderDlgCountries();
-    return true;
+    return pool;
+  }
+
+  function getVisibleRegionCodes(pool, region) {
+    if (region === "all") return pool;
+    return pool.filter((cc) => (VPN_CODE_REGION[cc] || "other") === region);
   }
 
   function renderDlgCountries() {
     const avail = getModalAvailableCountries();
-    const isGlobal = dlgCountries.includes("ALL");
-    const gBtn = $("vpn-dlg").querySelector('button[data-cc-preset="global"]');
-    if (gBtn) {
-      gBtn.classList.toggle("primary", isGlobal);
-      gBtn.textContent = avail ? tr("vpn_cc_global_n", { n: avail.length }) : tr("vpn_cc_global");
-    }
-    for (const p of ["asia", "eu", "amer", "popular"]) {
-      const btn = $("vpn-dlg").querySelector(`button[data-cc-preset="${p}"]`);
-      if (!btn) continue;
-      if (!avail) {
-        btn.classList.remove("hidden");
-      } else {
-        btn.classList.toggle("hidden", presetCodesForModal(p, avail).length === 0);
-      }
-    }
-    const metaBar = $("vpn-dlg-cc-meta");
-    const expBtn = $("btn-vpn-dlg-cc-expand");
-    if (avail) {
-      metaBar.classList.remove("hidden");
-      $("vpn-dlg-cc-meta-text").textContent = tr("vpn_cc_synced_info", { n: avail.length });
-      if (avail.length > 24) {
-        expBtn.classList.remove("hidden");
-        expBtn.textContent = dlgExpandAllCountries
-          ? tr("vpn_cc_compact")
-          : tr("vpn_cc_show_all", { n: avail.length });
-      } else {
-        expBtn.classList.add("hidden");
-      }
-    } else {
-      metaBar.classList.add("hidden");
-      expBtn.classList.add("hidden");
-    }
-    $("vpn-dlg-cc-global-note").classList.toggle("hidden", !isGlobal);
+    const isGlobal = dlgCountryMode === "global";
 
-    let displayCodes;
-    if (avail) {
-      if (avail.length <= 24 || dlgExpandAllCountries) {
-        displayCodes = avail.slice();
-      } else {
-        const set = new Set(avail);
-        displayCodes = VPN_COUNTRIES.filter((cc) => set.has(cc));
-        if (displayCodes.length < 12) {
-          for (const cc of avail) {
-            if (!displayCodes.includes(cc)) displayCodes.push(cc);
-            if (displayCodes.length >= 24) break;
-          }
-        }
-        if (!isGlobal) {
-          for (const cc of dlgCountries) {
-            if (cc !== "ALL" && set.has(cc) && !displayCodes.includes(cc)) displayCodes.push(cc);
-          }
-        }
-      }
+    const modeWrap = $("vpn-dlg-cc-mode");
+    const gBtn = modeWrap.querySelector('button[data-cc-mode="global"]');
+    const sBtn = modeWrap.querySelector('button[data-cc-mode="specific"]');
+    gBtn.classList.toggle("active", isGlobal);
+    sBtn.classList.toggle("active", !isGlobal);
+    gBtn.textContent = tr("vpn_cc_mode_global");
+    sBtn.textContent = dlgSelectedCountries.length > 0
+      ? tr("vpn_cc_mode_specific_n", { n: dlgSelectedCountries.length })
+      : tr("vpn_cc_mode_specific");
+
+    $("vpn-dlg-cc-auto").classList.toggle("hidden", !isGlobal);
+    $("vpn-dlg-cc-picker").classList.toggle("hidden", isGlobal);
+
+    if (isGlobal) {
+      $("vpn-dlg-cc-auto-text").textContent = avail
+        ? tr("vpn_cc_auto_synced", { n: avail.length })
+        : tr("vpn_cc_auto_all");
+      return;
+    }
+
+    const pool = getModalCountryPool(avail);
+    const compact = pool.length <= 6;
+    const selWrap = $("vpn-dlg-cc-selected");
+    if (dlgSelectedCountries.length > 0) {
+      selWrap.classList.remove("hidden");
+      selWrap.innerHTML = dlgSelectedCountries.map((cc) => (
+        `<button type="button" class="cc-tag" data-cc-rm="${esc(cc)}" title="${esc(getCountryName(cc))}">` +
+        `<span class="cc-tag-code">${esc(cc)}</span>` +
+        `<span>${esc(getCountryName(cc))}</span>` +
+        `<span class="cc-tag-x" aria-hidden="true">&times;</span></button>`
+      )).join("");
     } else {
-      displayCodes = VPN_COUNTRIES.slice();
-      if (!isGlobal) {
-        for (const cc of dlgCountries) {
-          if (cc !== "ALL" && !displayCodes.includes(cc)) displayCodes.push(cc);
-        }
+      selWrap.classList.add("hidden");
+      selWrap.innerHTML = "";
+    }
+
+    $("vpn-dlg-cc-search").classList.toggle("hidden", compact);
+    $("vpn-dlg-cc-region-bar").classList.toggle("hidden", compact);
+
+    const qNorm = compact ? "" : normSearch(dlgCountrySearch);
+    const regKeys = ["all", "asia", "eu", "amer", "other"];
+    const regCounts = {};
+    for (const rk of regKeys) regCounts[rk] = getVisibleRegionCodes(pool, rk).length;
+    if (regCounts[dlgCountryRegion] === 0) dlgCountryRegion = "all";
+
+    if (!compact) {
+      $("vpn-dlg-cc-regions").innerHTML = regKeys
+        .filter((rk) => rk === "all" || regCounts[rk] > 0)
+        .map((rk) => {
+          const active = !qNorm && dlgCountryRegion === rk ? " active" : "";
+          return `<button type="button" class="cc-rtab${active}" data-cc-region="${rk}">${esc(tr("vpn_cc_reg_" + rk))}</button>`;
+        }).join("");
+    }
+
+    // Search across all regions in the pool so users never miss a match behind an active tab.
+    let visible = qNorm
+      ? pool.filter((cc) => countryMatchesQuery(cc, qNorm))
+      : getVisibleRegionCodes(pool, dlgCountryRegion);
+
+    visible = visible.slice().sort((a, b) => {
+      if (!qNorm) {
+        const ra = Object.prototype.hasOwnProperty.call(VPN_POPULAR_RANK, a) ? VPN_POPULAR_RANK[a] : 999;
+        const rb = Object.prototype.hasOwnProperty.call(VPN_POPULAR_RANK, b) ? VPN_POPULAR_RANK[b] : 999;
+        if (ra !== rb) return ra - rb;
+      }
+      return getCountryName(a).localeCompare(getCountryName(b), lang);
+    });
+
+    const regToggle = $("btn-vpn-dlg-cc-region-toggle");
+    if (!compact && !qNorm && dlgCountryRegion !== "all" && visible.length >= 2) {
+      const allSel = visible.every((cc) => dlgSelectedCountries.includes(cc));
+      regToggle.classList.remove("hidden");
+      regToggle.textContent = allSel
+        ? tr("vpn_cc_clear_reg")
+        : tr("vpn_cc_select_reg", { n: visible.length });
+    } else {
+      regToggle.classList.add("hidden");
+    }
+
+    const selSet = new Set(dlgSelectedCountries);
+    const itemsHtml = visible.map((cc) => {
+      const active = selSet.has(cc);
+      return `<button type="button" class="cc-item${active ? " active" : ""}" data-cc="${esc(cc)}" aria-pressed="${active ? "true" : "false"}">` +
+        `<span class="cc-code">${esc(cc)}</span>` +
+        `<span class="cc-name">${esc(getCountryName(cc))}</span>` +
+        `${active ? '<span class="cc-check" aria-hidden="true">&#10003;</span>' : ""}</button>`;
+    });
+
+    if (qNorm && !avail) {
+      const rawUp = String(dlgCountrySearch || "").trim().toUpperCase();
+      const cand = rawUp === "UK" ? "GB" : rawUp;
+      if (/^[A-Z]{2}$/.test(cand) && !pool.includes(cand)) {
+        const addLbl = tr("vpn_cc_add_code", { code: cand, name: getCountryName(cand) });
+        itemsHtml.unshift(`<button type="button" class="cc-item cc-add-row" data-cc-add="${esc(cand)}"><span class="cc-code">${esc(cand)}</span><span class="cc-name">${esc(addLbl)}</span></button>`);
       }
     }
-    const rowEl = $("vpn-dlg-countries");
-    rowEl.classList.toggle("scrollable", displayCodes.length > 28);
-    rowEl.innerHTML = displayCodes.map((cc) => {
-      const active = !isGlobal && dlgCountries.includes(cc) ? " active" : "";
-      return `<button type="button" class="cc-chip${active}" data-cc="${cc}">${cc}</button>`;
-    }).join("");
+
+    const grid = $("vpn-dlg-cc-grid");
+    const prevScroll = grid.scrollTop;
+    if (itemsHtml.length === 0) {
+      grid.innerHTML = `<div class="cc-empty">${esc(avail ? tr("vpn_cc_no_match_synced") : tr("vpn_cc_no_match"))}</div>`;
+    } else {
+      grid.innerHTML = itemsHtml.join("");
+    }
+    grid.scrollTop = prevScroll;
+
+    const footText = $("vpn-dlg-cc-foot-text");
+    if (dlgSelectedCountries.length === 0) {
+      footText.textContent = tr("vpn_cc_empty_hint");
+    } else if (avail) {
+      footText.textContent = tr("vpn_cc_synced_foot", { n: avail.length });
+    } else {
+      footText.textContent = "";
+    }
+    $("btn-vpn-dlg-cc-clear").classList.toggle("hidden", dlgSelectedCountries.length === 0);
   }
 
   function updateDlgSafetyAndPresets() {
     const prov = dlgAccount ? dlgAccount.provider : dlgProvider;
     const isGen = dlgMode === "generate" && !!dlgAccount;
+    $("vpn-dlg-title").textContent = isGen
+      ? tr("vpn_dlg_gen_title", { name: dlgAccount.label })
+      : (dlgAccount ? tr("vpn_dlg_reauth_title", { name: dlgAccount.label }) : tr("vpn_dlg_connect_title"));
+    $("vpn-dlg-count-lbl").textContent = isGen ? tr("vpn_count_gen") : tr("vpn_count_connect");
+    $("vpn-dlg-count-hint").textContent = isGen ? "" : tr("vpn_count_zero_hint");
     const maxBatch = prov === "proton" ? Math.max(1, (dlgAccount && dlgAccount.recommended_limit) || 10) : 50;
     const safeLim = prov === "surfshark" ? 30 : ((dlgAccount && dlgAccount.recommended_limit) || 10);
     const presets = prov === "proton" ? Array.from(new Set([1, 2, 5, maxBatch].filter((n) => n <= maxBatch))) : [5, 10, 20];
@@ -2408,22 +2616,21 @@
     dlgMode = mode;
     dlgAccount = account || null;
     dlgProvider = account ? account.provider : "surfshark";
-    dlgCountries = Array.isArray(initCountries) && initCountries.length
-      ? initCountries.slice()
-      : ["ALL"];
-    dlgExpandAllCountries = false;
-    $("vpn-dlg-cc-custom").value = "";
+    const avail = getModalAvailableCountries();
+    const availSet = avail ? new Set(avail) : null;
+    const initList = Array.isArray(initCountries)
+      ? Array.from(new Set(initCountries.map((c) => String(c).toUpperCase()).filter((c) => c !== "ALL" && c !== "*" && c !== "ANY" && (!availSet || availSet.has(c)))))
+      : [];
+    dlgCountryMode = initList.length > 0 ? "specific" : "global";
+    dlgSelectedCountries = initList;
+    dlgCountrySearch = "";
+    dlgCountryRegion = "all";
+    $("vpn-dlg-cc-search").value = "";
 
     const isGen = mode === "generate" && !!account;
-    $("vpn-dlg-title").textContent = isGen
-      ? tr("vpn_dlg_gen_title", { name: account.label })
-      : (account ? tr("vpn_dlg_reauth_title", { name: account.label }) : tr("vpn_dlg_connect_title"));
-
     $("vpn-dlg-provider-wrap").classList.toggle("hidden", isGen || !!account);
     $("vpn-dlg-label-wrap").classList.toggle("hidden", isGen);
     $("vpn-dlg-proxy-wrap").classList.toggle("hidden", isGen);
-    $("vpn-dlg-count-lbl").textContent = isGen ? tr("vpn_count_gen") : tr("vpn_count_connect");
-    $("vpn-dlg-count-hint").textContent = isGen ? "" : tr("vpn_count_zero_hint");
     $("vpn-dlg-label").value = account ? (account.label || "") : "";
 
     for (const b of $("vpn-dlg").querySelectorAll(".provider-card")) {
@@ -2509,7 +2716,7 @@
   $("btn-vpn-dlg-switch-reauth").addEventListener("click", () => {
     if (!dlgAccount) return;
     const cnt = Math.max(1, Number($("vpn-dlg-count").value) || 1);
-    const ccs = dlgCountries.slice();
+    const ccs = getSubmitDlgCountries();
     openVpnModal("connect", dlgAccount, cnt, ccs);
   });
   $("btn-vpn-dlg-cancel-login").addEventListener("click", async () => {
@@ -2541,42 +2748,95 @@
       updateDlgSafetyAndPresets();
       return;
     }
-    const ccBtn = ev.target.closest("button[data-cc]");
-    if (ccBtn && !dlgSessionId) {
-      const cc = ccBtn.dataset.cc;
-      if (dlgCountries.includes("ALL")) {
-        dlgCountries = [cc];
-      } else if (dlgCountries.includes(cc)) {
-        dlgCountries = dlgCountries.length > 1 ? dlgCountries.filter((x) => x !== cc) : ["ALL"];
-      } else {
-        dlgCountries.push(cc);
+    if (dlgSessionId || dlgBusy) return;
+    const modeBtn = ev.target.closest("button[data-cc-mode]");
+    if (modeBtn) {
+      dlgCountryMode = modeBtn.dataset.ccMode === "specific" ? "specific" : "global";
+      renderDlgCountries();
+      if (dlgCountryMode === "specific" && !$("vpn-dlg-cc-search").classList.contains("hidden")) {
+        $("vpn-dlg-cc-search").focus();
       }
+      return;
+    }
+    const regBtn = ev.target.closest("button[data-cc-region]");
+    if (regBtn) {
+      dlgCountryRegion = regBtn.dataset.ccRegion;
+      dlgCountrySearch = "";
+      $("vpn-dlg-cc-search").value = "";
+      $("vpn-dlg-cc-grid").scrollTop = 0;
       renderDlgCountries();
       return;
     }
-    const cpBtn = ev.target.closest("button[data-cc-preset]");
-    if (cpBtn && !dlgSessionId) {
-      const next = presetCodesForModal(cpBtn.dataset.ccPreset, getModalAvailableCountries());
-      if (next.length > 0) {
-        dlgCountries = next;
-        renderDlgCountries();
+    const rmBtn = ev.target.closest("button[data-cc-rm]");
+    if (rmBtn) {
+      const cc = rmBtn.dataset.ccRm;
+      dlgSelectedCountries = dlgSelectedCountries.filter((x) => x !== cc);
+      renderDlgCountries();
+      return;
+    }
+    const addBtn = ev.target.closest("button[data-cc-add]");
+    if (addBtn) {
+      const cc = addBtn.dataset.ccAdd;
+      if (!dlgSelectedCountries.includes(cc)) dlgSelectedCountries.push(cc);
+      dlgCountrySearch = "";
+      $("vpn-dlg-cc-search").value = "";
+      renderDlgCountries();
+      return;
+    }
+    const ccBtn = ev.target.closest("button[data-cc]");
+    if (ccBtn) {
+      const cc = ccBtn.dataset.cc;
+      if (dlgSelectedCountries.includes(cc)) {
+        dlgSelectedCountries = dlgSelectedCountries.filter((x) => x !== cc);
+      } else {
+        dlgSelectedCountries.push(cc);
       }
+      renderDlgCountries();
     }
   });
 
-  $("btn-vpn-dlg-cc-expand").addEventListener("click", () => {
-    dlgExpandAllCountries = !dlgExpandAllCountries;
+  $("vpn-dlg-cc-search").addEventListener("input", (ev) => {
+    dlgCountrySearch = ev.target.value || "";
+    $("vpn-dlg-cc-grid").scrollTop = 0;
     renderDlgCountries();
   });
-
-  $("btn-vpn-dlg-cc-add").addEventListener("click", () => {
-    if (!dlgSessionId) addCustomCountryCodes($("vpn-dlg-cc-custom").value);
-  });
-  $("vpn-dlg-cc-custom").addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      if (!dlgSessionId) addCustomCountryCodes($("vpn-dlg-cc-custom").value);
+  $("vpn-dlg-cc-search").addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    if (dlgSessionId || dlgBusy) return;
+    const grid = $("vpn-dlg-cc-grid");
+    const addBtn = grid.querySelector("button[data-cc-add]");
+    if (addBtn) {
+      addBtn.click();
+      return;
     }
+    const items = grid.querySelectorAll("button[data-cc]");
+    if (items.length === 1) {
+      items[0].click();
+      dlgCountrySearch = "";
+      $("vpn-dlg-cc-search").value = "";
+      renderDlgCountries();
+    }
+  });
+  $("btn-vpn-dlg-cc-region-toggle").addEventListener("click", () => {
+    if (dlgSessionId || dlgBusy || dlgCountryRegion === "all") return;
+    const pool = getModalCountryPool(getModalAvailableCountries());
+    const visible = getVisibleRegionCodes(pool, dlgCountryRegion);
+    const allSel = visible.every((cc) => dlgSelectedCountries.includes(cc));
+    if (allSel) {
+      const rmSet = new Set(visible);
+      dlgSelectedCountries = dlgSelectedCountries.filter((cc) => !rmSet.has(cc));
+    } else {
+      for (const cc of visible) {
+        if (!dlgSelectedCountries.includes(cc)) dlgSelectedCountries.push(cc);
+      }
+    }
+    renderDlgCountries();
+  });
+  $("btn-vpn-dlg-cc-clear").addEventListener("click", () => {
+    if (dlgSessionId || dlgBusy) return;
+    dlgSelectedCountries = [];
+    renderDlgCountries();
   });
 
   $("vpn-dlg-count").addEventListener("input", updateDlgSafetyAndPresets);
@@ -2592,7 +2852,7 @@
 
   $("btn-vpn-dlg-submit").addEventListener("click", async () => {
     if (dlgBusy || dlgSessionId) return;
-    addCustomCountryCodes($("vpn-dlg-cc-custom").value);
+    const countries = getSubmitDlgCountries();
     const prov = dlgAccount ? dlgAccount.provider : dlgProvider;
     const kaRaw = $("vpn-dlg-ka").value;
     const ka = kaRaw === "" ? null : Number(kaRaw);
@@ -2600,7 +2860,7 @@
 
     if (dlgMode === "generate" && dlgAccount) {
       if (dlgAccount.status === "needs_reauth") {
-        openVpnModal("connect", dlgAccount, Math.max(1, count), dlgCountries.slice());
+        openVpnModal("connect", dlgAccount, Math.max(1, count), countries.slice());
         return;
       }
       dlgBusy = true;
@@ -2611,7 +2871,7 @@
       try {
         const res = await apiPost("/api/vpn/accounts/" + encodeURIComponent(dlgAccount.id) + "/generate", {
           count: Math.max(1, count),
-          countries: dlgCountries,
+          countries,
           keepalive: ka
         });
         await refresh();
@@ -2648,7 +2908,7 @@
       label: $("vpn-dlg-label").value.trim(),
       account_id: dlgAccount ? dlgAccount.id : "",
       auto_count: count,
-      countries: dlgCountries,
+      countries,
       keepalive: ka,
       timeout: 300,
       proxy_mode: pMode,

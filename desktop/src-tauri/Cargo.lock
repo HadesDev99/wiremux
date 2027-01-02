@@ -4698,7 +4698,7 @@ dependencies = [
 
 [[package]]
 name = "wiremux"
-version = "2.1.2"
+version = "2.1.3"
 dependencies = [
  "boringtun",
  "getrandom 0.2.17",
@@ -4714,7 +4714,7 @@ dependencies = [
 
 [[package]]
 name = "wiremux-desktop"
-version = "2.1.2"
+version = "2.1.3"
 dependencies = [
  "getrandom 0.2.17",
  "tauri",

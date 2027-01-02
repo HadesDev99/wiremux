@@ -2,6 +2,13 @@
 
 All notable changes to `wiremux` are documented in this file.
 
+## [2.1.3] (2027-01-02)
+
+### Changed
+
+* **Redesigned VPN country selector UI/UX**: Replaced the flat 24-chip list, preset row, and separate ISO input with a 2-tier toggle (`Global Auto` vs `Select Countries`), localized country names via native `Intl.DisplayNames` with cross-platform monospace ISO badges (no Windows emoji glitches), accent-insensitive cross-region search with Vietnamese and English aliases, compact auto-layout for small accounts such as Proton Free, scroll-position preservation on toggle, 1-click region select/deselect, and inline custom ISO addition for new accounts before login.
+* **Modal i18n polish**: Kept VPN modal title, count label, and hint synchronized when switching languages while open, and sanitized synced `available_countries` entries to valid unique 2-letter ISO codes.
+
 ## [2.1.2] (2027-01-02)
 
 ### Added
